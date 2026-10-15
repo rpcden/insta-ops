@@ -1,24 +1,31 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { supabase } from "@/integrations/supabase/client";
 
-// No head() here: the home route inherits title/description/og/twitter from
-// __root.tsx, and ships no og:image so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "InstaOps Manager — Instagram account operations" },
+      { name: "description", content: "Track Instagram accounts, ads, funding requests and team activity from your phone." },
+      { property: "og:title", content: "InstaOps Manager" },
+      { property: "og:description", content: "Track Instagram accounts, ads, funding and team activity from your phone." },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
 function Index() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      navigate({ to: data.session ? "/home" : "/auth", replace: true });
+    });
+  }, [navigate]);
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="hero-glow flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center">
+      <img src="/icon-192.png" alt="" width={72} height={72} className="rounded-2xl" />
+      <h1 className="text-2xl font-semibold">InstaOps Manager</h1>
+      <Link to="/auth" className="text-sm text-primary">Sign in</Link>
     </div>
   );
 }
