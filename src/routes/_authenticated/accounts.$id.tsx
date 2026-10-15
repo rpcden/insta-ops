@@ -85,7 +85,7 @@ function Details() {
   async function save() {
     if (form!.profile_url && !/^https?:\/\//i.test(form!.profile_url)) return toast.error("Profile URL must start with https://");
     setSaving(true);
-    const { error } = await supabase.from("ig_accounts").update(changes).eq("id", id);
+    const { error } = await supabase.from("ig_accounts").update(changes as Partial<Account>).eq("id", id);
     setSaving(false);
     if (error) return toast.error(error.message);
     toast.success("Saved");
