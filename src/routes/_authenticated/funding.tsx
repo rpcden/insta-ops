@@ -99,8 +99,8 @@ function RequestCard({ r, canHandle }: { r: FundingRequest; canHandle: boolean }
       <div
         className="card-surface relative p-4 transition-transform"
         style={{ transform: `translateX(${dx}px)`, transitionDuration: start.current === null ? "200ms" : "0ms" }}
-        onTouchStart={(e) => swipeable && (start.current = e.touches[0].clientX)}
-        onTouchMove={(e) => start.current !== null && setDx(Math.max(-140, Math.min(140, e.touches[0].clientX - start.current)))}
+        onTouchStart={(e) => swipeable && (start.current = e.touches[0]!.clientX)}
+        onTouchMove={(e) => start.current !== null && setDx(Math.max(-140, Math.min(140, e.touches[0]!.clientX - start.current)))}
         onTouchEnd={() => {
           start.current = null;
           if (dx > 100) act(positive);
