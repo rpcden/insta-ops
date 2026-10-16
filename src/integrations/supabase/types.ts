@@ -319,6 +319,13 @@ export type Database = {
         Args: { _team: string; _uid: string }
         Returns: boolean
       }
+      profile_emails: {
+        Args: never
+        Returns: {
+          email: string
+          id: string
+        }[]
+      }
     }
     Enums: {
       account_status:
