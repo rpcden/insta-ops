@@ -91,7 +91,7 @@ export function useMe() {
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) throw new Error("Not signed in");
       const [{ data: profile }, { data: roles }] = await Promise.all([
-        supabase.from("profiles").select("*").eq("id", u.user.id).maybeSingle(),
+        supabase.from("profiles").select("id, full_name, team_id, created_at").eq("id", u.user.id).maybeSingle(),
         supabase.from("user_roles").select("role").eq("user_id", u.user.id),
       ]);
       const r = (roles ?? []).map((x) => x.role);
@@ -112,12 +112,14 @@ export function usePeople() {
   return useQuery({
     queryKey: ["people"],
     queryFn: async () => {
-      const [p, r, t] = await Promise.all([
-        supabase.from("profiles").select("*").order("full_name"),
+      const [p, r, t, e] = await Promise.all([
+        supabase.from("profiles").select("id, full_name, team_id, created_at").order("full_name"),
         supabase.from("user_roles").select("user_id, role"),
         supabase.from("teams").select("*").order("name"),
+        supabase.rpc("profile_emails"),
       ]);
-      const profiles = p.data ?? [];
+      const emails = new Map((e.data ?? []).map((x) => [x.id, x.email]));
+      const profiles: Profile[] = (p.data ?? []).map((x) => ({ ...x, email: emails.get(x.id) ?? null }));
       const roles = r.data ?? [];
       const teams = t.data ?? [];
       const byId = new Map(profiles.map((x) => [x.id, x]));
