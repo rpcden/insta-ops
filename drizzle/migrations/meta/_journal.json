@@ -15,6 +15,13 @@
       "when": 1792162385987,
       "tag": "0001_tighten_update_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792162513461,
+      "tag": "0002_hide_profile_emails",
+      "breakpoints": true
     }
   ]
 }
