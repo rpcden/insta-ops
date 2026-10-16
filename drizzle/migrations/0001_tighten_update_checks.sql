@@ -1,0 +1,2 @@
+ALTER POLICY "accounts update" ON public.ig_accounts WITH CHECK (public.can_view_account(auth.uid(), id));
+ALTER POLICY "funding handle" ON public.funding_requests WITH CHECK (public.has_role(auth.uid(), 'funding_manager'::public.app_role) OR public.has_role(auth.uid(), 'admin'::public.app_role));
