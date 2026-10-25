@@ -74,13 +74,22 @@ function Details() {
     if (form!.username && !/^[a-zA-Z0-9._]{1,30}$/.test(form!.username.replace(/^@/, ""))) {
       return toast.error("Invalid username");
     }
-    if (form!.notes.length > 10000) return toast.error("Notes max 10,000 characters");
+    if ((form!.notes ?? "").length > 10000) return toast.error("Notes max 10,000 characters");
     setSaving(true);
     const patch = pickAccountUpdatePatch(me.data!, acc!, changes as Partial<Account>);
+    if (Object.keys(changes).length > 0 && Object.keys(patch).length === 0) {
+      setSaving(false);
+      return toast.error("You do not have permission to change those fields.");
+    }
     if (Object.keys(patch).length > 0) {
       const { error } = await supabase.from("ig_accounts").update(patch).eq("id", id);
       if (error) {
         setSaving(false);
+        if (/employee_can|Forbidden|permission denied/i.test(error.message)) {
+          return toast.error(
+            "Save blocked by database rules. Apply drizzle/migrations/0010_employee_permissions.sql (or 0011) in Supabase SQL Editor, then retry.",
+          );
+        }
         return toast.error(error.message);
       }
     }
@@ -189,7 +198,7 @@ function Details() {
         </Section>
 
         <Section title="Notes">
-          <Textarea maxLength={10000} disabled={!perms.notes} value={form.notes} onChange={(e) => set("notes", e.target.value)} className="rounded-xl min-h-[100px]" />
+          <Textarea maxLength={10000} disabled={!perms.notes} value={form.notes ?? ""} onChange={(e) => set("notes", e.target.value)} className="rounded-xl min-h-[100px]" />
         </Section>
 
         <Section title="Profile">

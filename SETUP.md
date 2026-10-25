@@ -34,6 +34,8 @@ Migrations are in `drizzle/migrations/`. Apply **in order** on the Supabase SQL 
 8. **`0007_profiles_employee_code.sql`** — optional admin-assigned **Employee ID** on profiles (`employee_code`)
 9. **`0008_manager_can_execute.sql`** — grants `EXECUTE` on `manager_can` to `authenticated` (required for account create RLS after `0004`)
 10. **`0009_employee_account_rls_execute.sql`** — grants `EXECUTE` on `has_role`, `can_view_account`, `can_mutate_account` for employee assigned-account RLS; tightens employee update guard
+11. **`0010_employee_permissions.sql`** — `employee_permissions` + `employee_can` / `set_employee_permissions` (notes + status edits on assigned accounts)
+12. **`0011_employee_assigned_edits_patch.sql`** — short re-run if employee saves fail (refreshes guard + enables default edit flags)
 
 **One shot:** paste each file’s contents → Run. Do not truncate or reset the database.
 

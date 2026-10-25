@@ -333,6 +333,41 @@ export type Database = {
           },
         ]
       }
+      employee_permissions: {
+        Row: {
+          can_change_account_status: boolean
+          can_change_ads_status: boolean
+          can_edit_notes: boolean
+          updated_at: string
+          updated_by: string | null
+          user_id: string
+        }
+        Insert: {
+          can_change_account_status?: boolean
+          can_change_ads_status?: boolean
+          can_edit_notes?: boolean
+          updated_at?: string
+          updated_by?: string | null
+          user_id: string
+        }
+        Update: {
+          can_change_account_status?: boolean
+          can_change_ads_status?: boolean
+          can_edit_notes?: boolean
+          updated_at?: string
+          updated_by?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_permissions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       manager_permissions: {
         Row: {
           can_assign_employees: boolean
@@ -520,6 +555,10 @@ export type Database = {
         Returns: Json
       }
       set_manager_permissions: {
+        Args: { _permissions: Json; _user_id: string }
+        Returns: undefined
+      }
+      set_employee_permissions: {
         Args: { _permissions: Json; _user_id: string }
         Returns: undefined
       }

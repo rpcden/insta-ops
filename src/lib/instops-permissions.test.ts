@@ -5,15 +5,18 @@ import { describe, expect, it } from "vitest";
 import {
   buildMe,
   canArchiveOrRestore,
+  canChangeAccountStatus,
+  canChangeAdsStatus,
   canCreateAccounts,
   canEditAccountFields,
   canRevealCredentials,
   canViewAccount,
   canViewReports,
-  pickAccountUpdatePatch,
   credentialRevealAuditEntry,
+  DEFAULT_EMPLOYEE_PERMISSIONS,
   EMPTY_MANAGER_PERMISSIONS,
   filterInventoryAccounts,
+  pickAccountUpdatePatch,
   redactActivityLogValue,
   type Account,
   type ManagerPermissions,
@@ -71,6 +74,11 @@ describe("InstaOps permissions (UI mirror of server rules)", () => {
   const manager = buildMe(["manager"], fullManagerPerms);
   const managerLocked = buildMe(["manager"], EMPTY_MANAGER_PERMISSIONS);
   const employee = buildMe(["employee"], null, employeeA);
+  const employeeNotesOnly = buildMe(["employee"], null, employeeA, {
+    can_edit_notes: true,
+    can_change_account_status: false,
+    can_change_ads_status: false,
+  });
   const acc = account();
   const unassigned = account({ id: "acc-2", employee_id: null });
 
@@ -94,12 +102,14 @@ describe("InstaOps permissions (UI mirror of server rules)", () => {
     expect(canViewReports(manager)).toBe(true);
   });
 
-  it("employee sees assigned accounts only; notes-only edit", () => {
+  it("employee sees assigned accounts; default edit includes notes and statuses", () => {
     expect(canViewAccount(employee, acc)).toBe(true);
     expect(canViewAccount(employee, unassigned)).toBe(false);
+    expect(canChangeAccountStatus(employee, acc)).toBe(true);
+    expect(canChangeAdsStatus(employee, acc)).toBe(true);
     expect(canEditAccountFields(employee, acc)).toEqual({
       notes: true,
-      statuses: false,
+      statuses: true,
       username: false,
       employee: false,
       credentials: false,
@@ -107,8 +117,26 @@ describe("InstaOps permissions (UI mirror of server rules)", () => {
     });
     expect(canRevealCredentials(employee, acc)).toBe(false);
     expect(
-      pickAccountUpdatePatch(employee, acc, { notes: "x", username: "hacked" }),
-    ).toEqual({ notes: "x" });
+      pickAccountUpdatePatch(employee, acc, {
+        notes: "x",
+        account_status_id: "st-2",
+        ads_status_id: "ad-2",
+        username: "hacked",
+      }),
+    ).toEqual({ notes: "x", account_status_id: "st-2", ads_status_id: "ad-2" });
+  });
+
+  it("employee respects admin-configured status denials", () => {
+    expect(canChangeAccountStatus(employeeNotesOnly, acc)).toBe(false);
+    expect(canChangeAdsStatus(employeeNotesOnly, acc)).toBe(false);
+    expect(canEditAccountFields(employeeNotesOnly, acc).statuses).toBe(false);
+    expect(
+      pickAccountUpdatePatch(employeeNotesOnly, acc, {
+        notes: "ok",
+        account_status_id: "st-2",
+        username: "hacked",
+      }),
+    ).toEqual({ notes: "ok" });
   });
 
   it("inventory listing excludes archived by default", () => {
@@ -126,6 +154,14 @@ describe("InstaOps permissions (UI mirror of server rules)", () => {
   it("export redacts secret-related activity fields", () => {
     expect(redactActivityLogValue("password", "secret-value")).toBe("[redacted]");
     expect(redactActivityLogValue("notes", "hello")).toBe("hello");
+  });
+
+  it("default employee permissions match product defaults", () => {
+    expect(DEFAULT_EMPLOYEE_PERMISSIONS).toEqual({
+      can_edit_notes: true,
+      can_change_account_status: true,
+      can_change_ads_status: true,
+    });
   });
 });
 
@@ -151,5 +187,15 @@ describe("migration 0004 safety review (static)", () => {
   it("restricts account read visibility", () => {
     expect(sql).toContain("can_view_account(auth.uid(), id)");
     expect(lower).not.toMatch(/accounts read.*using \(true\)/);
+  });
+});
+
+describe("migration 0010 employee permissions (static)", () => {
+  const sql = readFileSync(join(process.cwd(), "drizzle/migrations/0010_employee_permissions.sql"), "utf8");
+
+  it("defines employee_can and set_employee_permissions", () => {
+    expect(sql).toContain("employee_permissions");
+    expect(sql).toContain("employee_can");
+    expect(sql).toContain("set_employee_permissions");
   });
 });

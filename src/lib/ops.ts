@@ -73,18 +73,33 @@ export function useMe() {
     queryFn: async () => {
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) throw new Error("Not signed in");
-      const [profileRes, rolesRes, mgrPermsRes] = await Promise.all([
+      const [profileRes, rolesRes, mgrPermsRes, empPermsRes] = await Promise.all([
         supabase.from("profiles").select("id, full_name, created_at").eq("id", u.user.id).maybeSingle(),
         supabase.from("user_roles").select("role").eq("user_id", u.user.id),
         supabase.from("manager_permissions").select("*").eq("user_id", u.user.id).maybeSingle(),
+        supabase.from("employee_permissions").select("*").eq("user_id", u.user.id).maybeSingle(),
       ]);
       if (profileRes.error) throw profileRes.error;
       if (rolesRes.error) throw rolesRes.error;
       if (mgrPermsRes.error) throw mgrPermsRes.error;
+      if (empPermsRes.error && !/employee_permissions/i.test(empPermsRes.error.message)) {
+        throw empPermsRes.error;
+      }
 
       const r = (rolesRes.data ?? []).map((x) => normalizeAppRole(x.role));
       const mgrPerms = mgrPermsRes.data;
       const isManager = r.includes("manager") && !r.includes("admin");
+      const isEmployeeRole = r.includes("employee") && !r.includes("admin") && !isManager;
+      const empPerms = empPermsRes.data;
+      const employeePermissions = isEmployeeRole && empPerms
+        ? {
+            can_edit_notes: empPerms.can_edit_notes,
+            can_change_account_status: empPerms.can_change_account_status,
+            can_change_ads_status: empPerms.can_change_ads_status,
+          }
+        : isEmployeeRole
+          ? null
+          : null;
       const managerPermissions = isManager && mgrPerms
         ? {
             can_view_inventory: mgrPerms.can_view_inventory,
@@ -105,7 +120,7 @@ export function useMe() {
         : isManager
           ? { ...EMPTY_MANAGER_PERMISSIONS }
           : null;
-      const core = buildMe(r, managerPermissions, u.user.id);
+      const core = buildMe(r, managerPermissions, u.user.id, employeePermissions);
       return {
         ...core,
         email: u.user.email ?? "",
@@ -257,7 +272,10 @@ export {
   redactActivityLogValue,
   credentialRevealAuditEntry,
   EMPTY_MANAGER_PERMISSIONS,
+  DEFAULT_EMPLOYEE_PERMISSIONS,
+  EMPLOYEE_PERMISSION_LABELS,
   type ManagerPermissions,
+  type EmployeePermissions,
   type InstopsMe,
 } from "@/lib/instops-permissions";
 

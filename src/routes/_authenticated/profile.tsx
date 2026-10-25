@@ -9,7 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useQuery } from "@tanstack/react-query";
 import {
+  DEFAULT_EMPLOYEE_PERMISSIONS,
   EMPTY_MANAGER_PERMISSIONS,
+  EMPLOYEE_PERMISSION_LABELS,
   MANAGER_PERMISSION_LABELS,
   ROLES,
   ROLE_LABEL,
@@ -17,6 +19,7 @@ import {
   usePeople,
   useAccountStatuses,
   useAdsStatuses,
+  type EmployeePermissions,
   type ManagerPermissions,
   type Role,
 } from "@/lib/ops";
@@ -109,6 +112,7 @@ function AdminPanel({ selfId }: { selfId: string }) {
   const [adsName, setAdsName] = useState("");
   const [adsColor, setAdsColor] = useState("#22c55e");
   const [expandedManager, setExpandedManager] = useState<string | null>(null);
+  const [expandedEmployee, setExpandedEmployee] = useState<string | null>(null);
 
   const mgrPerms = useQuery({
     queryKey: ["manager-permissions"],
@@ -119,12 +123,25 @@ function AdminPanel({ selfId }: { selfId: string }) {
     },
   });
 
+  const empPerms = useQuery({
+    queryKey: ["employee-permissions"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("employee_permissions").select("*");
+      if (error) {
+        if (/employee_permissions/i.test(error.message)) return [];
+        throw error;
+      }
+      return data ?? [];
+    },
+  });
+
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["people"] });
     qc.invalidateQueries({ queryKey: ["me"] });
     qc.invalidateQueries({ queryKey: ["account-statuses"] });
     qc.invalidateQueries({ queryKey: ["ads-statuses"] });
     qc.invalidateQueries({ queryKey: ["manager-permissions"] });
+    qc.invalidateQueries({ queryKey: ["employee-permissions"] });
   };
 
   async function setUserRole(uid: string, role: Role) {
@@ -149,6 +166,20 @@ function AdminPanel({ selfId }: { selfId: string }) {
     const { error } = await supabase.rpc("set_manager_permissions", { _user_id: uid, _permissions: perms });
     if (error) return toast.error(error.message);
     toast.success("Manager permissions updated");
+    refresh();
+  }
+
+  async function saveEmployeePermissions(uid: string, perms: EmployeePermissions) {
+    const { error } = await supabase.rpc("set_employee_permissions", { _user_id: uid, _permissions: perms });
+    if (error) {
+      if (/set_employee_permissions|employee_permissions/i.test(error.message)) {
+        return toast.error(
+          "Employee permissions are not in the database yet. Apply drizzle/migrations/0010_employee_permissions.sql in Supabase SQL Editor, then retry.",
+        );
+      }
+      return toast.error(error.message);
+    }
+    toast.success("Employee permissions updated");
     refresh();
   }
 
@@ -210,6 +241,7 @@ function AdminPanel({ selfId }: { selfId: string }) {
 
   const d = people.data;
   const permByUser = new Map((mgrPerms.data ?? []).map((r) => [r.user_id, r]));
+  const empPermByUser = new Map((empPerms.data ?? []).map((r) => [r.user_id, r]));
 
   return (
     <>
@@ -245,7 +277,16 @@ function AdminPanel({ selfId }: { selfId: string }) {
           const roles = d.rolesOf(p.id);
           const current = primaryAppRole(roles);
           const isMgr = current === "manager";
+          const isEmp = current === "employee";
           const row = permByUser.get(p.id);
+          const empRow = empPermByUser.get(p.id);
+          const empPerms: EmployeePermissions = empRow
+            ? {
+                can_edit_notes: empRow.can_edit_notes,
+                can_change_account_status: empRow.can_change_account_status,
+                can_change_ads_status: empRow.can_change_ads_status,
+              }
+            : { ...DEFAULT_EMPLOYEE_PERMISSIONS };
           const perms: ManagerPermissions = row
             ? {
                 can_view_inventory: row.can_view_inventory,
@@ -286,6 +327,23 @@ function AdminPanel({ selfId }: { selfId: string }) {
                   </button>
                 ))}
               </div>
+              {isEmp && (
+                <div className="space-y-2 rounded-xl bg-muted/40 p-3">
+                  <button
+                    type="button"
+                    className="text-xs font-semibold text-primary"
+                    onClick={() => setExpandedEmployee(expandedEmployee === p.id ? null : p.id)}
+                  >
+                    {expandedEmployee === p.id ? "Hide" : "Edit"} employee permissions
+                  </button>
+                  {expandedEmployee === p.id && (
+                    <EmployeePermissionEditor
+                      perms={empPerms}
+                      onSave={(next) => saveEmployeePermissions(p.id, next)}
+                    />
+                  )}
+                </div>
+              )}
               {isMgr && (
                 <div className="space-y-2 rounded-xl bg-muted/40 p-3">
                   <button
@@ -309,6 +367,35 @@ function AdminPanel({ selfId }: { selfId: string }) {
         <p className="text-[11px] text-muted-foreground">Create users in Supabase Auth (Dashboard → Users). They appear here after first sign-in.</p>
       </section>
     </>
+  );
+}
+
+function EmployeePermissionEditor({
+  perms,
+  onSave,
+}: {
+  perms: EmployeePermissions;
+  onSave: (p: EmployeePermissions) => void;
+}) {
+  const [local, setLocal] = useState(perms);
+  useEffect(() => setLocal(perms), [perms]);
+  const keys = Object.keys(EMPLOYEE_PERMISSION_LABELS) as (keyof EmployeePermissions)[];
+  return (
+    <div className="space-y-2">
+      {keys.map((k) => (
+        <label key={k} className="flex items-center gap-2 text-[11px]">
+          <input
+            type="checkbox"
+            checked={local[k]}
+            onChange={(e) => setLocal({ ...local, [k]: e.target.checked })}
+          />
+          {EMPLOYEE_PERMISSION_LABELS[k]}
+        </label>
+      ))}
+      <Button type="button" size="sm" className="rounded-xl" onClick={() => onSave(local)}>
+        Save permissions
+      </Button>
+    </div>
   );
 }
 

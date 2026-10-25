@@ -20,6 +20,12 @@ export type ManagerPermissions = {
   can_set_credentials: boolean;
 };
 
+export type EmployeePermissions = {
+  can_edit_notes: boolean;
+  can_change_account_status: boolean;
+  can_change_ads_status: boolean;
+};
+
 export const EMPTY_MANAGER_PERMISSIONS: ManagerPermissions = {
   can_view_inventory: false,
   can_view_account_details: false,
@@ -37,6 +43,19 @@ export const EMPTY_MANAGER_PERMISSIONS: ManagerPermissions = {
   can_set_credentials: false,
 };
 
+/** Matches DB defaults when no employee_permissions row exists yet. */
+export const DEFAULT_EMPLOYEE_PERMISSIONS: EmployeePermissions = {
+  can_edit_notes: true,
+  can_change_account_status: true,
+  can_change_ads_status: true,
+};
+
+export const EMPLOYEE_PERMISSION_LABELS: Record<keyof EmployeePermissions, string> = {
+  can_edit_notes: "Edit notes on assigned accounts",
+  can_change_account_status: "Change account status on assigned accounts",
+  can_change_ads_status: "Change ads status on assigned accounts",
+};
+
 /** Mirrors client UI gates; Postgres RLS + triggers are authoritative. */
 export type InstopsMe = {
   id: string;
@@ -45,19 +64,26 @@ export type InstopsMe = {
   isManager: boolean;
   isEmployee: boolean;
   managerPermissions: ManagerPermissions | null;
+  employeePermissions: EmployeePermissions | null;
 };
 
-/** Mirrors Postgres: employee role + row assigned to auth user id (not a client-supplied id). */
+/** Assigned to this auth user (profiles.id / auth.uid()), not another employee. */
+export function isAccountAssignedToMe(me: InstopsMe, acc: Account) {
+  return acc.employee_id != null && acc.employee_id === me.id;
+}
+
+/** Employee role may edit assigned accounts (mirrors RLS employee_id = auth.uid()). */
 export function isAssignedEmployee(me: InstopsMe, acc: Account) {
   if (me.isAdmin || me.isManager) return false;
-  if (acc.employee_id !== me.id) return false;
-  return me.isEmployee || me.roles.includes("employee");
+  if (!isAccountAssignedToMe(me, acc)) return false;
+  return me.roles.includes("employee");
 }
 
 export function buildMe(
   roles: Role[],
   managerPermissions: ManagerPermissions | null,
   id = "user-1",
+  employeePermissions: EmployeePermissions | null = null,
 ): InstopsMe {
   const isAdmin = roles.includes("admin");
   const isManager = roles.includes("manager") && !isAdmin;
@@ -69,11 +95,23 @@ export function buildMe(
     isManager,
     isEmployee,
     managerPermissions: isManager ? managerPermissions : null,
+    employeePermissions: isEmployee ? (employeePermissions ?? DEFAULT_EMPLOYEE_PERMISSIONS) : null,
   };
 }
 
 export function mp(me: InstopsMe): ManagerPermissions {
   return me.managerPermissions ?? EMPTY_MANAGER_PERMISSIONS;
+}
+
+export function ep(me: InstopsMe): EmployeePermissions {
+  if (!me.isEmployee && !me.roles.includes("employee")) {
+    return {
+      can_edit_notes: false,
+      can_change_account_status: false,
+      can_change_ads_status: false,
+    };
+  }
+  return { ...DEFAULT_EMPLOYEE_PERMISSIONS, ...(me.employeePermissions ?? {}) };
 }
 
 export function canViewAccount(me: InstopsMe, acc: Account) {
@@ -116,9 +154,10 @@ export function canEditAccountFields(me: InstopsMe, acc: Account) {
     };
   }
   if (isAssignedEmployee(me, acc)) {
+    const p = ep(me);
     return {
-      notes: true,
-      statuses: false,
+      notes: p.can_edit_notes,
+      statuses: p.can_change_account_status || p.can_change_ads_status,
       username: false,
       employee: false,
       credentials: false,
@@ -138,12 +177,14 @@ export function canEditAccountFields(me: InstopsMe, acc: Account) {
 export function canChangeAccountStatus(me: InstopsMe, acc: Account) {
   if (me.isAdmin) return true;
   if (me.isManager && canViewAccount(me, acc)) return mp(me).can_change_account_status;
+  if (isAssignedEmployee(me, acc)) return ep(me).can_change_account_status;
   return false;
 }
 
 export function canChangeAdsStatus(me: InstopsMe, acc: Account) {
   if (me.isAdmin) return true;
   if (me.isManager && canViewAccount(me, acc)) return mp(me).can_change_ads_status;
+  if (isAssignedEmployee(me, acc)) return ep(me).can_change_ads_status;
   return false;
 }
 
@@ -187,13 +228,21 @@ export function credentialRevealAuditEntry(fields: string[]) {
   return { field: "credential_reveal", old_value: null, new_value: fields.join(",") };
 }
 
-/** Employees may persist notes only; server trigger enforces the same. */
+/** Strip disallowed columns before employee PATCH (server trigger is authoritative). */
 export function pickAccountUpdatePatch(
   me: InstopsMe,
   acc: Account,
   changes: Partial<Account>,
 ): Partial<Account> {
   if (!isAssignedEmployee(me, acc)) return changes;
-  const notes = changes.notes;
-  return notes !== undefined ? { notes } : {};
+  const p = ep(me);
+  const patch: Partial<Account> = {};
+  if (changes.notes !== undefined && p.can_edit_notes) patch.notes = changes.notes;
+  if (changes.account_status_id !== undefined && p.can_change_account_status) {
+    patch.account_status_id = changes.account_status_id;
+  }
+  if (changes.ads_status_id !== undefined && p.can_change_ads_status) {
+    patch.ads_status_id = changes.ads_status_id;
+  }
+  return patch;
 }
