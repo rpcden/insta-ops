@@ -63,7 +63,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
       { title: "InstaOps Manager" },
-      { name: "description", content: "Manage Instagram accounts, teams and funding workflows." },
+      { name: "description", content: "InstaOps — Instagram account inventory for your organization." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

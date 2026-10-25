@@ -22,6 +22,34 @@
       "when": 1792162513461,
       "tag": "0002_hide_profile_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1792163000000,
+      "tag": "0003_dencore_align",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1792164000000,
+      "tag": "0004_instops_managers",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1792165000000,
+      "tag": "0005_app_role_manager_enum",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792165100000,
+      "tag": "0006_app_role_manager_enum_safe",
+      "breakpoints": true
     }
   ]
 }

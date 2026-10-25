@@ -1,0 +1,169 @@
+# InstaOps Manager — setup & deployment
+
+TanStack Start web app + Supabase (Auth + Postgres). This document covers **manual** steps you run in Supabase; nothing here auto-applies to your project.
+
+## 1. Prerequisites
+
+- Node.js 20+, npm
+- Supabase project ([supabase.com](https://supabase.com) or Lovable-linked project)
+
+## 2. App environment (no secrets in git)
+
+Create `.env` locally (never commit). From **Supabase → Project Settings → API**:
+
+| Variable | Where used |
+|----------|------------|
+| `VITE_SUPABASE_URL` | Browser client |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Browser client (anon / publishable key) |
+| `SUPABASE_URL` | SSR / server |
+| `SUPABASE_PUBLISHABLE_KEY` | SSR / server |
+
+Do **not** put `SUPABASE_SERVICE_ROLE_KEY`, `DENCORE_CREDENTIALS_KEY`, or `app.dencore_credentials_key` in `.env` committed to the repo. For production hosts (Lovable, Cloudflare), set env vars in the host dashboard only.
+
+## 3. Apply database migrations (manual)
+
+Migrations are in `drizzle/migrations/`. Apply **in order** on the Supabase SQL editor (or your migration pipeline):
+
+1. `0000_migration.sql`
+2. `0001_tighten_update_checks.sql`
+3. `0002_hide_profile_emails.sql`
+4. `0003_dencore_align.sql`
+5. `0004_instops_managers.sql` (full manager permissions + RLS; idempotent)
+6. `0005_app_role_manager_enum.sql` — superseded if it failed with `2BP01` on `DROP FUNCTION has_role`
+7. **`0006_app_role_manager_enum_safe.sql`** — use this for the manager enum fix (drops dependent RLS policies first, then enum swap, then restores policies)
+
+**One shot:** paste each file’s contents → Run. Do not truncate or reset the database.
+
+**Fast fix for the manager enum error:** run **`0006_app_role_manager_enum_safe.sql`** in the SQL Editor (not `0005` if it failed on `has_role`), then verify:
+
+```sql
+SELECT enumlabel FROM pg_enum e
+JOIN pg_type t ON e.enumtypid = t.oid
+WHERE t.typname = 'app_role'
+ORDER BY 1;
+-- admin, employee, manager
+```
+
+### What `0003` does (non-destructive summary)
+
+- Adds columns/tables (`account_statuses`, `ads_statuses`, `account_credentials`, archive fields).
+- Backfills status FKs and team assignments when legacy `ig_accounts` rows exist.
+- Maps legacy roles (`account_manager`, `ads_manager`, `funding_manager`) → `employee`, then shrinks `app_role` to `admin` | `team_leader` | `employee`.
+- Does **not** `DROP TABLE`, `TRUNCATE`, or `DELETE FROM ig_accounts`.
+
+**Re-run:** `0003` is mostly idempotent. If a prior run failed on `DROP TYPE app_role_legacy`, Supabase may have **committed** steps through `user_roles` conversion — you may have both `app_role` (3 values) and `app_role_legacy`. **Re-run the full `0003_dencore_align.sql` file** (do not use `CASCADE`). The script detects `app_role_legacy`, drops `has_role(uuid, app_role_legacy)`, drops the legacy type, then recreates `has_role` and RLS policies.
+
+**Verify after success:**
+
+```sql
+SELECT typname FROM pg_type WHERE typname IN ('app_role', 'app_role_legacy');
+-- expect only app_role
+
+SELECT enumlabel FROM pg_enum e JOIN pg_type t ON e.enumtypid = t.oid WHERE t.typname = 'app_role' ORDER BY 1;
+-- expect admin, employee, team_leader (before 0004) or admin, manager, employee (after 0004)
+
+### What `0004` does (non-destructive summary)
+
+- Renames role `team_leader` → `manager` in `app_role` (legacy enum values map safely).
+- Adds `manager_permissions` (per-manager flags) and `security_audit_logs` for permission changes.
+- Tightens `can_view_account`: employees see **assigned** accounts only; managers need granted inventory/detail permissions.
+- Direct **employee assignment** via `ig_accounts.employee_id` (legacy `team_id` / team tables are left in place).
+- Safe status deletion RPCs: `delete_account_status`, `delete_ads_status` (optional replacement id).
+- Admin RPC: `set_manager_permissions(user_id, jsonb)`.
+
+**After `0004`:** Re-grant manager permissions for every Manager user (defaults are all **off**). Users converted from Team Leader keep the Manager role but **no** privileges until Admin enables them.
+
+**Unmapped legacy data:** Accounts with only a historical `team_id` and no `employee_id` stay unassigned; assign employees manually in the app or SQL.
+```
+
+## 4. Configure credential encryption key (required for passwords / 2FA)
+
+RPCs `set_account_credentials` and `reveal_account_credentials` call `dencore_credentials_key()`, which reads **one** of:
+
+### Option A — Supabase Vault (recommended)
+
+In **SQL Editor** (replace the placeholder with a random string **≥ 16 characters**; do not commit it):
+
+```sql
+SELECT vault.create_secret(
+  '<GENERATE_A_LONG_RANDOM_SECRET_MIN_16_CHARS>',
+  'DENCORE_CREDENTIALS_KEY',
+  'Symmetric key for Instagram credential encryption'
+);
+```
+
+To rotate: create a new secret name/version and update application logic in a future migration (rotation not in MVP).
+
+### Option B — Database custom setting
+
+SQL Editor (session/database level; use a strong random value, min 16 chars):
+
+```sql
+ALTER DATABASE postgres SET app.dencore_credentials_key TO '<GENERATE_A_LONG_RANDOM_SECRET_MIN_16_CHARS>';
+```
+
+Note: `dencore_credentials_key()` is **not** granted to `authenticated`; only other `SECURITY DEFINER` RPCs invoke it, so the key is not exposed to the browser.
+
+### Verify (after key is set)
+
+As an authenticated admin in the app, open an account → set a test password → Save. If the key is missing, Supabase returns an error mentioning `Credential encryption key is not configured`.
+
+## 5. First admin bootstrap
+
+1. **Authentication → Users → Add user** (email + password), or use the first Google sign-in if enabled.
+2. Sign in once. Trigger `handle_new_user` (from `0000`) assigns **`admin`** to the first user if no admin role exists yet.
+3. Confirm in **Table Editor → `user_roles`**: your user has role `admin`.
+
+## 6. Provision users & teams (Admin in app)
+
+1. **Profile → Teams:** create teams (e.g. Alpha, Growth).
+2. **Profile → Users & roles:** for each user from Auth:
+   - Assign **team** on their profile.
+   - Set **one** role: Admin, Team Leader, or Employee.
+   - **Team Leader** requires a team on the profile (DB trigger enforces this).
+3. **Profile → Account statuses / Ads statuses:** create at least one **active** row in each catalogue (required before **Add account** on Home).
+4. **Home → Add account (Admin):** username, statuses, optional team; account code is generated via `next_account_code()`.
+
+Disable public sign-up in **Authentication → Providers** if you want Admin-only user creation (recommended for InstaOps).
+
+## 7. Run locally
+
+```sh
+npm install
+npm run dev
+```
+
+Open http://localhost:8080/
+
+## 8. Verify build
+
+```sh
+npm run typecheck
+npm run test
+npm run build
+```
+
+## 9. Deploy
+
+```sh
+npm run build
+```
+
+Deploy `.output/` via Lovable or your Nitro/Cloudflare workflow. Ensure the **same** Supabase project, env vars, migrations, and Vault secret are configured in production.
+
+## 10. Role behavior (server-enforced)
+
+| Role | Read inventory | Edit account | Credentials |
+|------|----------------|--------------|-------------|
+| Admin | All | All fields; assign team; archive/restore | Set + reveal |
+| Team Leader | All | Own **team** only (statuses, notes, username) | Set + reveal own team |
+| Employee | All | **Notes only** | Reveal (audited) |
+
+Legacy `funding_requests` table remains; UI no longer uses it.
+
+## 11. Remaining MVP gaps (not blockers for web inventory)
+
+- No in-app Auth user CRUD (use Supabase Dashboard).
+- No forced password-change / temp-password flow yet.
+- No separate Hono API or mobile JWT (Phase 0 monorepo spec).
+- Hard `DELETE` on accounts still possible via DB policy for admin; UI uses **archive** only.

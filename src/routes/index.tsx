@@ -5,10 +5,10 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "InstaOps Manager — Instagram account operations" },
-      { name: "description", content: "Track Instagram accounts, ads, funding requests and team activity from your phone." },
+      { title: "InstaOps Manager — Instagram account inventory" },
+      { name: "description", content: "InstaOps — Instagram account inventory and operations." },
       { property: "og:title", content: "InstaOps Manager" },
-      { property: "og:description", content: "Track Instagram accounts, ads, funding and team activity from your phone." },
+      { property: "og:description", content: "Instagram account inventory and team operations." },
     ],
   }),
   component: Index,

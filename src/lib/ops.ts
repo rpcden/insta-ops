@@ -2,78 +2,60 @@ import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
+import { normalizeAppRole, primaryAppRole, type Role as AppRole } from "@/lib/roles";
 
-export type Role = Database["public"]["Enums"]["app_role"];
-export type AccountStatus = Database["public"]["Enums"]["account_status"];
-export type AdsStatus = Database["public"]["Enums"]["ads_status"];
-export type FundingStatus = Database["public"]["Enums"]["funding_status"];
-export type RequestStatus = Database["public"]["Enums"]["request_status"];
+export type Role = AppRole;
 export type Account = Database["public"]["Tables"]["ig_accounts"]["Row"];
 export type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 export type Team = Database["public"]["Tables"]["teams"]["Row"];
-export type FundingRequest = Database["public"]["Tables"]["funding_requests"]["Row"];
 export type ActivityLog = Database["public"]["Tables"]["activity_logs"]["Row"];
+export type AccountStatusRow = Database["public"]["Tables"]["account_statuses"]["Row"];
+export type AdsStatusRow = Database["public"]["Tables"]["ads_statuses"]["Row"];
 
 export type Tone = "good" | "warn" | "bad" | "info" | "neutral";
 
 export const ROLE_LABEL: Record<Role, string> = {
   admin: "Admin",
-  team_leader: "Team Leader",
-  account_manager: "Account Manager",
-  ads_manager: "Ads Manager",
-  funding_manager: "Funding Manager",
+  manager: "Manager",
   employee: "Employee",
 };
 export const ROLES = Object.keys(ROLE_LABEL) as Role[];
 
-export const ACCOUNT_STATUS: Record<AccountStatus, [string, Tone]> = {
-  perfect: ["Perfect", "good"],
-  working: ["Working", "info"],
-  disabled: ["Disabled", "bad"],
-  checkpoint: ["Checkpoint", "warn"],
-  message_restriction: ["Msg Restriction", "warn"],
-  suspended: ["Suspended", "bad"],
-  verification_required: ["Verify Required", "warn"],
-  error: ["Error", "bad"],
+export const MANAGER_PERMISSION_LABELS: Record<string, string> = {
+  can_view_inventory: "View account inventory",
+  can_view_account_details: "View account details",
+  can_create_accounts: "Create accounts",
+  can_edit_account_fields: "Edit account fields (username)",
+  can_edit_notes: "Edit notes",
+  can_change_account_status: "Change account status",
+  can_change_ads_status: "Change ads status",
+  can_assign_employees: "Assign accounts to employees",
+  can_bulk_edit: "Bulk edit accounts",
+  can_view_reports: "View reports",
+  can_export_data: "Export data (CSV)",
+  can_reveal_credentials: "Reveal credentials",
+  can_view_activity: "View activity / audit history",
+  can_set_credentials: "Set / rotate credentials",
 };
-export const ADS_STATUS: Record<AdsStatus, [string, Tone]> = {
-  active: ["Ads Active", "good"],
-  not_running: ["Not Running", "neutral"],
-  ad_error: ["Ad Error", "bad"],
-  restricted: ["Restricted", "bad"],
-  review: ["In Review", "warn"],
-};
-export const FUNDING_STATUS: Record<FundingStatus, [string, Tone]> = {
-  funded: ["Funded", "good"],
-  need_funds: ["Need Funds", "warn"],
-  pending: ["Pending", "info"],
-  funding_error: ["Funding Error", "bad"],
-};
-export const REQUEST_STATUS: Record<RequestStatus, [string, Tone]> = {
-  pending: ["Pending", "warn"],
-  approved: ["Approved", "info"],
-  rejected: ["Rejected", "bad"],
-  completed: ["Funded", "good"],
-};
-
-export function statusLabel(field: string, v: string | null) {
-  if (!v) return "—";
-  const map: Record<string, Record<string, [string, Tone]>> = {
-    account_status: ACCOUNT_STATUS,
-    ads_status: ADS_STATUS,
-    funding_status: FUNDING_STATUS,
-    funding_request: REQUEST_STATUS,
-  };
-  return map[field]?.[v]?.[0] ?? v;
-}
 
 export const FIELD_LABEL: Record<string, string> = {
-  account_status: "Account",
-  ads_status: "Ads",
-  funding_status: "Funding",
-  funding_request: "Fund request",
-  employee: "Assignee",
+  account_status: "Account status",
+  ads_status: "Ads status",
+  notes: "Notes",
+  employee: "Assigned employee",
+  instagram_username: "Username",
+  password: "Password",
+  two_factor: "2FA / backup",
+  credential_reveal: "Credential reveal",
 };
+
+export function statusTone(slug: string | null | undefined): Tone {
+  if (!slug) return "neutral";
+  if (["perfect", "active", "working", "funded"].includes(slug)) return "good";
+  if (["checkpoint", "message-restriction", "verification-required", "review", "pending", "need-funds"].includes(slug)) return "warn";
+  if (["disabled", "suspended", "error", "ad-error", "restricted", "funding-error"].includes(slug)) return "bad";
+  return "info";
+}
 
 export function timeAgo(iso: string | null) {
   if (!iso) return "";
@@ -90,18 +72,61 @@ export function useMe() {
     queryFn: async () => {
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) throw new Error("Not signed in");
-      const [{ data: profile }, { data: roles }] = await Promise.all([
-        supabase.from("profiles").select("id, full_name, team_id, created_at").eq("id", u.user.id).maybeSingle(),
+      const [{ data: profile }, { data: roles }, { data: mgrPerms }] = await Promise.all([
+        supabase.from("profiles").select("id, full_name, created_at").eq("id", u.user.id).maybeSingle(),
         supabase.from("user_roles").select("role").eq("user_id", u.user.id),
+        supabase.from("manager_permissions").select("*").eq("user_id", u.user.id).maybeSingle(),
       ]);
-      const r = (roles ?? []).map((x) => x.role);
+      const r = (roles ?? []).map((x) => normalizeAppRole(x.role));
+      const isAdmin = r.includes("admin");
+      const isManager = r.includes("manager") && !isAdmin;
+      const isEmployee = r.includes("employee") && !isAdmin && !isManager;
+      const managerPermissions = isManager && mgrPerms
+        ? {
+            can_view_inventory: mgrPerms.can_view_inventory,
+            can_view_account_details: mgrPerms.can_view_account_details,
+            can_create_accounts: mgrPerms.can_create_accounts,
+            can_edit_account_fields: mgrPerms.can_edit_account_fields,
+            can_edit_notes: mgrPerms.can_edit_notes,
+            can_change_account_status: mgrPerms.can_change_account_status,
+            can_change_ads_status: mgrPerms.can_change_ads_status,
+            can_assign_employees: mgrPerms.can_assign_employees,
+            can_bulk_edit: mgrPerms.can_bulk_edit,
+            can_view_reports: mgrPerms.can_view_reports,
+            can_export_data: mgrPerms.can_export_data,
+            can_reveal_credentials: mgrPerms.can_reveal_credentials,
+            can_view_activity: mgrPerms.can_view_activity,
+            can_set_credentials: mgrPerms.can_set_credentials,
+          }
+        : isManager
+          ? {
+              can_view_inventory: false,
+              can_view_account_details: false,
+              can_create_accounts: false,
+              can_edit_account_fields: false,
+              can_edit_notes: false,
+              can_change_account_status: false,
+              can_change_ads_status: false,
+              can_assign_employees: false,
+              can_bulk_edit: false,
+              can_view_reports: false,
+              can_export_data: false,
+              can_reveal_credentials: false,
+              can_view_activity: false,
+              can_set_credentials: false,
+            }
+          : null;
       return {
         id: u.user.id,
         email: u.user.email ?? "",
         profile,
         roles: r,
+        role: primaryAppRole(r),
         has: (role: Role) => r.includes(role),
-        isAdmin: r.includes("admin"),
+        isAdmin,
+        isManager,
+        isEmployee,
+        managerPermissions,
       };
     },
     staleTime: 60_000,
@@ -112,49 +137,61 @@ export function usePeople() {
   return useQuery({
     queryKey: ["people"],
     queryFn: async () => {
-      const [p, r, t, e] = await Promise.all([
-        supabase.from("profiles").select("id, full_name, team_id, created_at").order("full_name"),
+      const [p, r, e] = await Promise.all([
+        supabase.from("profiles").select("id, full_name, created_at").order("full_name"),
         supabase.from("user_roles").select("user_id, role"),
-        supabase.from("teams").select("*").order("name"),
         supabase.rpc("profile_emails"),
       ]);
       const emails = new Map((e.data ?? []).map((x) => [x.id, x.email]));
-      const profiles: Profile[] = (p.data ?? []).map((x) => ({ ...x, email: emails.get(x.id) ?? null }));
+      const profiles: Profile[] = (p.data ?? []).map((x) => ({
+        ...x,
+        team_id: null,
+        email: emails.get(x.id) ?? null,
+      }));
       const roles = r.data ?? [];
-      const teams = t.data ?? [];
       const byId = new Map(profiles.map((x) => [x.id, x]));
       return {
         profiles,
-        teams,
-        rolesOf: (id: string) => roles.filter((x) => x.user_id === id).map((x) => x.role),
+        rolesOf: (id: string) =>
+          roles.filter((x) => x.user_id === id).map((x) => normalizeAppRole(x.role)),
         name: (id: string | null) => (id ? byId.get(id)?.full_name || byId.get(id)?.email || "Unknown" : "Unassigned"),
-        teamName: (id: string | null) => teams.find((x) => x.id === id)?.name ?? "No team",
+        employees: profiles.filter((x) => roles.some((ur) => ur.user_id === x.id && ur.role === "employee")),
+        managers: profiles.filter((x) => roles.some((ur) => ur.user_id === x.id && ur.role === "manager")),
       };
     },
     staleTime: 30_000,
   });
 }
 
-export function useAccounts() {
+export function useAccountStatuses() {
   return useQuery({
-    queryKey: ["accounts"],
+    queryKey: ["account-statuses"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("ig_accounts").select("*").order("internal_id");
+      const { data, error } = await supabase.from("account_statuses").select("*").order("sort_order");
       if (error) throw error;
-      return data;
+      return data as AccountStatusRow[];
     },
   });
 }
 
-export function useFunding() {
+export function useAdsStatuses() {
   return useQuery({
-    queryKey: ["funding"],
+    queryKey: ["ads-statuses"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("funding_requests")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(300);
+      const { data, error } = await supabase.from("ads_statuses").select("*").order("sort_order");
+      if (error) throw error;
+      return data as AdsStatusRow[];
+    },
+  });
+}
+
+export function useAccounts(includeArchived = false) {
+  return useQuery({
+    queryKey: ["accounts", includeArchived],
+    queryFn: async () => {
+      let q = supabase.from("ig_accounts").select("*").order("internal_id");
+      if (!includeArchived) q = q.is("archived_at", null);
+      const { data, error } = await q;
       if (error) throw error;
       return data;
     },
@@ -176,6 +213,22 @@ export function useLogs() {
   });
 }
 
+export function useCredentialFlags(accountId: string | undefined) {
+  return useQuery({
+    queryKey: ["cred-flags", accountId],
+    enabled: !!accountId,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("account_credential_flags", { _account_id: accountId! });
+      if (error) throw error;
+      const row = Array.isArray(data) ? data[0] : data;
+      return {
+        hasPassword: !!(row as { has_password?: boolean })?.has_password,
+        hasTwoFactor: !!(row as { has_two_factor?: boolean })?.has_two_factor,
+      };
+    },
+  });
+}
+
 /** Live updates: refresh cached data when any tracked table changes. */
 export function useLiveSync() {
   const qc = useQueryClient();
@@ -185,11 +238,14 @@ export function useLiveSync() {
       .on("postgres_changes", { event: "*", schema: "public", table: "ig_accounts" }, () => {
         qc.invalidateQueries({ queryKey: ["accounts"] });
       })
-      .on("postgres_changes", { event: "*", schema: "public", table: "funding_requests" }, () => {
-        qc.invalidateQueries({ queryKey: ["funding"] });
-      })
       .on("postgres_changes", { event: "*", schema: "public", table: "activity_logs" }, () => {
         qc.invalidateQueries({ queryKey: ["logs"] });
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "account_statuses" }, () => {
+        qc.invalidateQueries({ queryKey: ["account-statuses"] });
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "ads_statuses" }, () => {
+        qc.invalidateQueries({ queryKey: ["ads-statuses"] });
       })
       .subscribe();
     return () => {
@@ -197,6 +253,24 @@ export function useLiveSync() {
     };
   }, [qc]);
 }
+
+export {
+  canEditAccountFields,
+  canRevealCredentials,
+  canArchiveOrRestore,
+  canCreateAccounts,
+  canViewReports,
+  canExportData,
+  canViewActivity,
+  canViewAccount,
+  canChangeAccountStatus,
+  canChangeAdsStatus,
+  filterInventoryAccounts,
+  redactActivityLogValue,
+  credentialRevealAuditEntry,
+  EMPTY_MANAGER_PERMISSIONS,
+  type ManagerPermissions,
+} from "@/lib/instops-permissions";
 
 export function downloadCsv(filename: string, rows: (string | number | null)[][]) {
   const esc = (v: string | number | null) => {
@@ -211,4 +285,30 @@ export function downloadCsv(filename: string, rows: (string | number | null)[][]
   a.download = filename;
   a.click();
   URL.revokeObjectURL(a.href);
+}
+
+export function resolveAccountStatus(
+  acc: Account,
+  catalog: AccountStatusRow[] | undefined,
+  legacy?: Database["public"]["Enums"]["account_status"],
+) {
+  if (acc.account_status_id && catalog) {
+    const row = catalog.find((s) => s.id === acc.account_status_id);
+    if (row) return { id: row.id, name: row.name, slug: row.slug, color: row.color };
+  }
+  const slug = legacy ?? acc.account_status;
+  return { id: acc.account_status_id, name: slug?.replace(/_/g, " ") ?? "—", slug: slug?.replace(/_/g, "-") ?? "", color: null };
+}
+
+export function resolveAdsStatus(
+  acc: Account,
+  catalog: AdsStatusRow[] | undefined,
+  legacy?: Database["public"]["Enums"]["ads_status"],
+) {
+  if (acc.ads_status_id && catalog) {
+    const row = catalog.find((s) => s.id === acc.ads_status_id);
+    if (row) return { id: row.id, name: row.name, slug: row.slug, color: row.color };
+  }
+  const slug = legacy ?? acc.ads_status;
+  return { id: acc.ads_status_id, name: slug?.replace(/_/g, " ") ?? "—", slug: slug?.replace(/_/g, "-") ?? "", color: null };
 }

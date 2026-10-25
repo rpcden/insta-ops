@@ -14,6 +14,72 @@ export type Database = {
   }
   public: {
     Tables: {
+      account_statuses: {
+        Row: {
+          color: string | null
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean
+          name: string
+          slug: string
+          sort_order: number
+        }
+        Insert: {
+          color?: string | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          slug: string
+          sort_order?: number
+        }
+        Update: {
+          color?: string | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          slug?: string
+          sort_order?: number
+        }
+        Relationships: []
+      }
+      ads_statuses: {
+        Row: {
+          color: string | null
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean
+          name: string
+          slug: string
+          sort_order: number
+        }
+        Insert: {
+          color?: string | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          slug: string
+          sort_order?: number
+        }
+        Update: {
+          color?: string | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          slug?: string
+          sort_order?: number
+        }
+        Relationships: []
+      }
       activity_logs: {
         Row: {
           account_id: string | null
@@ -121,8 +187,12 @@ export type Database = {
         Row: {
           account_manager_id: string | null
           account_status: Database["public"]["Enums"]["account_status"]
+          account_status_id: string | null
           ads_manager_id: string | null
           ads_status: Database["public"]["Enums"]["ads_status"]
+          ads_status_id: string | null
+          archived_at: string | null
+          archived_by: string | null
           created_at: string
           employee_id: string | null
           error_description: string
@@ -136,12 +206,17 @@ export type Database = {
           updated_at: string
           updated_by: string | null
           username: string
+          username_normalized: string | null
         }
         Insert: {
           account_manager_id?: string | null
           account_status?: Database["public"]["Enums"]["account_status"]
+          account_status_id?: string | null
           ads_manager_id?: string | null
           ads_status?: Database["public"]["Enums"]["ads_status"]
+          ads_status_id?: string | null
+          archived_at?: string | null
+          archived_by?: string | null
           created_at?: string
           employee_id?: string | null
           error_description?: string
@@ -155,12 +230,17 @@ export type Database = {
           updated_at?: string
           updated_by?: string | null
           username: string
+          username_normalized?: string | null
         }
         Update: {
           account_manager_id?: string | null
           account_status?: Database["public"]["Enums"]["account_status"]
+          account_status_id?: string | null
           ads_manager_id?: string | null
           ads_status?: Database["public"]["Enums"]["ads_status"]
+          ads_status_id?: string | null
+          archived_at?: string | null
+          archived_by?: string | null
           created_at?: string
           employee_id?: string | null
           error_description?: string
@@ -174,6 +254,7 @@ export type Database = {
           updated_at?: string
           updated_by?: string | null
           username?: string
+          username_normalized?: string | null
         }
         Relationships: [
           {
@@ -252,6 +333,104 @@ export type Database = {
           },
         ]
       }
+      manager_permissions: {
+        Row: {
+          can_assign_employees: boolean
+          can_bulk_edit: boolean
+          can_change_account_status: boolean
+          can_change_ads_status: boolean
+          can_create_accounts: boolean
+          can_edit_account_fields: boolean
+          can_edit_notes: boolean
+          can_export_data: boolean
+          can_reveal_credentials: boolean
+          can_set_credentials: boolean
+          can_view_account_details: boolean
+          can_view_activity: boolean
+          can_view_inventory: boolean
+          can_view_reports: boolean
+          updated_at: string
+          updated_by: string | null
+          user_id: string
+        }
+        Insert: {
+          can_assign_employees?: boolean
+          can_bulk_edit?: boolean
+          can_change_account_status?: boolean
+          can_change_ads_status?: boolean
+          can_create_accounts?: boolean
+          can_edit_account_fields?: boolean
+          can_edit_notes?: boolean
+          can_export_data?: boolean
+          can_reveal_credentials?: boolean
+          can_set_credentials?: boolean
+          can_view_account_details?: boolean
+          can_view_activity?: boolean
+          can_view_inventory?: boolean
+          can_view_reports?: boolean
+          updated_at?: string
+          updated_by?: string | null
+          user_id: string
+        }
+        Update: {
+          can_assign_employees?: boolean
+          can_bulk_edit?: boolean
+          can_change_account_status?: boolean
+          can_change_ads_status?: boolean
+          can_create_accounts?: boolean
+          can_edit_account_fields?: boolean
+          can_edit_notes?: boolean
+          can_export_data?: boolean
+          can_reveal_credentials?: boolean
+          can_set_credentials?: boolean
+          can_view_account_details?: boolean
+          can_view_activity?: boolean
+          can_view_inventory?: boolean
+          can_view_reports?: boolean
+          updated_at?: string
+          updated_by?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "manager_permissions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      security_audit_logs: {
+        Row: {
+          changed_by: string | null
+          created_at: string
+          field: string
+          id: string
+          new_value: string | null
+          old_value: string | null
+          subject_user_id: string | null
+        }
+        Insert: {
+          changed_by?: string | null
+          created_at?: string
+          field: string
+          id?: string
+          new_value?: string | null
+          old_value?: string | null
+          subject_user_id?: string | null
+        }
+        Update: {
+          changed_by?: string | null
+          created_at?: string
+          field?: string
+          id?: string
+          new_value?: string | null
+          old_value?: string | null
+          subject_user_id?: string | null
+        }
+        Relationships: []
+      }
       teams: {
         Row: {
           created_at: string
@@ -304,9 +483,49 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      account_credential_flags: {
+        Args: { _account_id: string }
+        Returns: { has_password: boolean; has_two_factor: boolean }[]
+      }
+      archive_account: {
+        Args: { _account_id: string }
+        Returns: undefined
+      }
+      can_mutate_account: {
+        Args: { _acc: string; _uid: string }
+        Returns: boolean
+      }
       can_view_account: {
         Args: { _acc: string; _uid: string }
         Returns: boolean
+      }
+      next_account_code: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      restore_account: {
+        Args: { _account_id: string }
+        Returns: undefined
+      }
+      delete_account_status: {
+        Args: { _id: string; _replacement_id?: string }
+        Returns: undefined
+      }
+      delete_ads_status: {
+        Args: { _id: string; _replacement_id?: string }
+        Returns: undefined
+      }
+      reveal_account_credentials: {
+        Args: { _account_id: string; _fields: string[] }
+        Returns: Json
+      }
+      set_manager_permissions: {
+        Args: { _permissions: Json; _user_id: string }
+        Returns: undefined
+      }
+      set_account_credentials: {
+        Args: { _account_id: string; _password?: string; _two_factor?: string }
+        Returns: undefined
       }
       has_role: {
         Args: {
@@ -343,13 +562,7 @@ export type Database = {
         | "ad_error"
         | "restricted"
         | "review"
-      app_role:
-        | "admin"
-        | "team_leader"
-        | "account_manager"
-        | "ads_manager"
-        | "funding_manager"
-        | "employee"
+      app_role: "admin" | "manager" | "employee"
       funding_status: "funded" | "need_funds" | "pending" | "funding_error"
       request_status: "pending" | "approved" | "rejected" | "completed"
     }
@@ -490,14 +703,7 @@ export const Constants = {
         "error",
       ],
       ads_status: ["active", "not_running", "ad_error", "restricted", "review"],
-      app_role: [
-        "admin",
-        "team_leader",
-        "account_manager",
-        "ads_manager",
-        "funding_manager",
-        "employee",
-      ],
+      app_role: ["admin", "manager", "employee"],
       funding_status: ["funded", "need_funds", "pending", "funding_error"],
       request_status: ["pending", "approved", "rejected", "completed"],
     },

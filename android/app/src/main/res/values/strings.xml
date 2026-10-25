@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">InstaOps</string>
+    <string name="title_activity_main">InstaOps</string>
+    <string name="package_name">com.instaops.app</string>
+    <string name="custom_url_scheme">com.instaops.app</string>
+</resources>
