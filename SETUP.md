@@ -31,6 +31,8 @@ Migrations are in `drizzle/migrations/`. Apply **in order** on the Supabase SQL 
 5. `0004_instops_managers.sql` (full manager permissions + RLS; idempotent)
 6. `0005_app_role_manager_enum.sql` — superseded if it failed with `2BP01` on `DROP FUNCTION has_role`
 7. **`0006_app_role_manager_enum_safe.sql`** — use this for the manager enum fix (drops dependent RLS policies first, then enum swap, then restores policies)
+8. **`0007_profiles_employee_code.sql`** — optional admin-assigned **Employee ID** on profiles (`employee_code`)
+9. **`0008_manager_can_execute.sql`** — grants `EXECUTE` on `manager_can` to `authenticated` (required for account create RLS after `0004`)
 
 **One shot:** paste each file’s contents → Run. Do not truncate or reset the database.
 
