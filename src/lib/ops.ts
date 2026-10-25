@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
+import { buildMe, EMPTY_MANAGER_PERMISSIONS } from "@/lib/instops-permissions";
 import { normalizeAppRole, primaryAppRole, type Role as AppRole } from "@/lib/roles";
 
 export type Role = AppRole;
@@ -72,15 +73,18 @@ export function useMe() {
     queryFn: async () => {
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) throw new Error("Not signed in");
-      const [{ data: profile }, { data: roles }, { data: mgrPerms }] = await Promise.all([
+      const [profileRes, rolesRes, mgrPermsRes] = await Promise.all([
         supabase.from("profiles").select("id, full_name, created_at").eq("id", u.user.id).maybeSingle(),
         supabase.from("user_roles").select("role").eq("user_id", u.user.id),
         supabase.from("manager_permissions").select("*").eq("user_id", u.user.id).maybeSingle(),
       ]);
-      const r = (roles ?? []).map((x) => normalizeAppRole(x.role));
-      const isAdmin = r.includes("admin");
-      const isManager = r.includes("manager") && !isAdmin;
-      const isEmployee = r.includes("employee") && !isAdmin && !isManager;
+      if (profileRes.error) throw profileRes.error;
+      if (rolesRes.error) throw rolesRes.error;
+      if (mgrPermsRes.error) throw mgrPermsRes.error;
+
+      const r = (rolesRes.data ?? []).map((x) => normalizeAppRole(x.role));
+      const mgrPerms = mgrPermsRes.data;
+      const isManager = r.includes("manager") && !r.includes("admin");
       const managerPermissions = isManager && mgrPerms
         ? {
             can_view_inventory: mgrPerms.can_view_inventory,
@@ -99,34 +103,15 @@ export function useMe() {
             can_set_credentials: mgrPerms.can_set_credentials,
           }
         : isManager
-          ? {
-              can_view_inventory: false,
-              can_view_account_details: false,
-              can_create_accounts: false,
-              can_edit_account_fields: false,
-              can_edit_notes: false,
-              can_change_account_status: false,
-              can_change_ads_status: false,
-              can_assign_employees: false,
-              can_bulk_edit: false,
-              can_view_reports: false,
-              can_export_data: false,
-              can_reveal_credentials: false,
-              can_view_activity: false,
-              can_set_credentials: false,
-            }
+          ? { ...EMPTY_MANAGER_PERMISSIONS }
           : null;
+      const core = buildMe(r, managerPermissions, u.user.id);
       return {
-        id: u.user.id,
+        ...core,
         email: u.user.email ?? "",
-        profile,
-        roles: r,
+        profile: profileRes.data,
         role: primaryAppRole(r),
         has: (role: Role) => r.includes(role),
-        isAdmin,
-        isManager,
-        isEmployee,
-        managerPermissions,
       };
     },
     staleTime: 60_000,
@@ -255,6 +240,7 @@ export function useLiveSync() {
 }
 
 export {
+  buildMe,
   canEditAccountFields,
   canRevealCredentials,
   canArchiveOrRestore,
@@ -266,10 +252,13 @@ export {
   canChangeAccountStatus,
   canChangeAdsStatus,
   filterInventoryAccounts,
+  isAssignedEmployee,
+  pickAccountUpdatePatch,
   redactActivityLogValue,
   credentialRevealAuditEntry,
   EMPTY_MANAGER_PERMISSIONS,
   type ManagerPermissions,
+  type InstopsMe,
 } from "@/lib/instops-permissions";
 
 export function downloadCsv(filename: string, rows: (string | number | null)[][]) {

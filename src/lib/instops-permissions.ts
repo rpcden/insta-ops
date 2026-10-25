@@ -40,11 +40,19 @@ export const EMPTY_MANAGER_PERMISSIONS: ManagerPermissions = {
 /** Mirrors client UI gates; Postgres RLS + triggers are authoritative. */
 export type InstopsMe = {
   id: string;
+  roles: Role[];
   isAdmin: boolean;
   isManager: boolean;
   isEmployee: boolean;
   managerPermissions: ManagerPermissions | null;
 };
+
+/** Mirrors Postgres: employee role + row assigned to auth user id (not a client-supplied id). */
+export function isAssignedEmployee(me: InstopsMe, acc: Account) {
+  if (me.isAdmin || me.isManager) return false;
+  if (acc.employee_id !== me.id) return false;
+  return me.isEmployee || me.roles.includes("employee");
+}
 
 export function buildMe(
   roles: Role[],
@@ -54,7 +62,14 @@ export function buildMe(
   const isAdmin = roles.includes("admin");
   const isManager = roles.includes("manager") && !isAdmin;
   const isEmployee = roles.includes("employee") && !isAdmin && !isManager;
-  return { id, isAdmin, isManager, isEmployee, managerPermissions: isManager ? managerPermissions : null };
+  return {
+    id,
+    roles,
+    isAdmin,
+    isManager,
+    isEmployee,
+    managerPermissions: isManager ? managerPermissions : null,
+  };
 }
 
 export function mp(me: InstopsMe): ManagerPermissions {
@@ -63,8 +78,8 @@ export function mp(me: InstopsMe): ManagerPermissions {
 
 export function canViewAccount(me: InstopsMe, acc: Account) {
   if (me.isAdmin) return true;
-  if (me.isEmployee) return acc.employee_id === me.id;
   if (me.isManager) return mp(me).can_view_inventory || mp(me).can_view_account_details;
+  if (isAssignedEmployee(me, acc)) return true;
   return false;
 }
 
@@ -100,7 +115,7 @@ export function canEditAccountFields(me: InstopsMe, acc: Account) {
       archive: false,
     };
   }
-  if (me.isEmployee && acc.employee_id === me.id) {
+  if (isAssignedEmployee(me, acc)) {
     return {
       notes: true,
       statuses: false,
@@ -170,4 +185,15 @@ export function redactActivityLogValue(field: string, value: string | null): str
 
 export function credentialRevealAuditEntry(fields: string[]) {
   return { field: "credential_reveal", old_value: null, new_value: fields.join(",") };
+}
+
+/** Employees may persist notes only; server trigger enforces the same. */
+export function pickAccountUpdatePatch(
+  me: InstopsMe,
+  acc: Account,
+  changes: Partial<Account>,
+): Partial<Account> {
+  if (!isAssignedEmployee(me, acc)) return changes;
+  const notes = changes.notes;
+  return notes !== undefined ? { notes } : {};
 }

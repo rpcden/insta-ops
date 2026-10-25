@@ -10,6 +10,7 @@ import {
   canRevealCredentials,
   canViewAccount,
   canViewReports,
+  pickAccountUpdatePatch,
   credentialRevealAuditEntry,
   EMPTY_MANAGER_PERMISSIONS,
   filterInventoryAccounts,
@@ -105,6 +106,9 @@ describe("InstaOps permissions (UI mirror of server rules)", () => {
       archive: false,
     });
     expect(canRevealCredentials(employee, acc)).toBe(false);
+    expect(
+      pickAccountUpdatePatch(employee, acc, { notes: "x", username: "hacked" }),
+    ).toEqual({ notes: "x" });
   });
 
   it("inventory listing excludes archived by default", () => {

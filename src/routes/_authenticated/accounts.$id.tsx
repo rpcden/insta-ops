@@ -14,6 +14,7 @@ import { StatusChip } from "@/components/ops/StatusChip";
 import {
   FIELD_LABEL, timeAgo, useAccounts, useAccountStatuses, useAdsStatuses, useCredentialFlags, useLogs, useMe, usePeople,
   canEditAccountFields, canRevealCredentials, canChangeAccountStatus, canChangeAdsStatus, canViewActivity, canViewAccount,
+  pickAccountUpdatePatch,
   resolveAccountStatus, resolveAdsStatus, statusTone, type Account,
 } from "@/lib/ops";
 
@@ -75,8 +76,9 @@ function Details() {
     }
     if (form!.notes.length > 10000) return toast.error("Notes max 10,000 characters");
     setSaving(true);
-    if (Object.keys(changes).length > 0) {
-      const { error } = await supabase.from("ig_accounts").update(changes as Partial<Account>).eq("id", id);
+    const patch = pickAccountUpdatePatch(me.data!, acc!, changes as Partial<Account>);
+    if (Object.keys(patch).length > 0) {
+      const { error } = await supabase.from("ig_accounts").update(patch).eq("id", id);
       if (error) {
         setSaving(false);
         return toast.error(error.message);
