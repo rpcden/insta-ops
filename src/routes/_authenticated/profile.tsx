@@ -343,6 +343,11 @@ function ManagerPermissionEditor({
 
 type StatusRow = { id: string; name: string; slug: string; color: string | null; is_active: boolean };
 
+/** Circular native colour pickers (WebKit + standard). */
+const statusColorInputClass =
+  "size-9 shrink-0 cursor-pointer appearance-none rounded-full border-0 bg-transparent p-0 " +
+  "[&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0";
+
 function StatusCatalog({
   title,
   rows,
@@ -385,7 +390,7 @@ function StatusCatalog({
               <input
                 type="color"
                 defaultValue={s.color ?? "#6366f1"}
-                className="h-9 w-10 cursor-pointer rounded border-0 bg-transparent"
+                className={statusColorInputClass}
                 onChange={(e) => onUpdate(s.id, { color: e.target.value })}
                 aria-label={`Colour for ${s.name}`}
               />
@@ -415,7 +420,13 @@ function StatusCatalog({
       </ul>
       <form onSubmit={onAdd} className="flex flex-wrap gap-2">
         <Input placeholder={`New ${title.toLowerCase()}`} value={newName} onChange={(e) => onNewName(e.target.value)} className="h-10 min-w-[140px] flex-1 rounded-xl" />
-        <input type="color" value={newColor} onChange={(e) => onNewColor(e.target.value)} className="h-10 w-10 rounded" aria-label="New status colour" />
+        <input
+          type="color"
+          value={newColor}
+          onChange={(e) => onNewColor(e.target.value)}
+          className={cn(statusColorInputClass, "size-10")}
+          aria-label="New status colour"
+        />
         <Button size="icon" className="h-10 w-10 rounded-xl" aria-label="Add"><Plus /></Button>
       </form>
     </section>
