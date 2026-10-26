@@ -18,6 +18,8 @@ export type ManagerPermissions = {
   can_reveal_credentials: boolean;
   can_view_activity: boolean;
   can_set_credentials: boolean;
+  can_manage_account_statuses: boolean;
+  can_manage_ads_statuses: boolean;
 };
 
 export type EmployeePermissions = {
@@ -41,6 +43,8 @@ export const EMPTY_MANAGER_PERMISSIONS: ManagerPermissions = {
   can_reveal_credentials: false,
   can_view_activity: false,
   can_set_credentials: false,
+  can_manage_account_statuses: false,
+  can_manage_ads_statuses: false,
 };
 
 /** Matches DB defaults when no employee_permissions row exists yet. */
@@ -212,6 +216,14 @@ export function canExportData(me: InstopsMe) {
 
 export function canViewActivity(me: InstopsMe) {
   return me.isAdmin || (me.isManager && mp(me).can_view_activity);
+}
+
+export function canManageAccountStatuses(me: InstopsMe) {
+  return me.isAdmin || (me.isManager && mp(me).can_manage_account_statuses);
+}
+
+export function canManageAdsStatuses(me: InstopsMe) {
+  return me.isAdmin || (me.isManager && mp(me).can_manage_ads_statuses);
 }
 
 export function filterInventoryAccounts(accounts: Account[], includeArchived: boolean) {

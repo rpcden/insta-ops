@@ -9,6 +9,8 @@ import {
   canChangeAdsStatus,
   canCreateAccounts,
   canEditAccountFields,
+  canManageAccountStatuses,
+  canManageAdsStatuses,
   canRevealCredentials,
   canViewAccount,
   canViewReports,
@@ -67,6 +69,8 @@ const fullManagerPerms: ManagerPermissions = {
   can_reveal_credentials: true,
   can_view_activity: true,
   can_set_credentials: true,
+  can_manage_account_statuses: true,
+  can_manage_ads_statuses: true,
 };
 
 describe("InstaOps permissions (UI mirror of server rules)", () => {
@@ -100,6 +104,25 @@ describe("InstaOps permissions (UI mirror of server rules)", () => {
     expect(canEditAccountFields(manager, acc)).toMatchObject({ notes: true, archive: false });
     expect(canRevealCredentials(manager, acc)).toBe(true);
     expect(canViewReports(manager)).toBe(true);
+  });
+
+  it("status catalogue permissions are independent", () => {
+    const accountCatalogOnly = buildMe(["manager"], {
+      ...EMPTY_MANAGER_PERMISSIONS,
+      can_manage_account_statuses: true,
+    });
+    const adsCatalogOnly = buildMe(["manager"], {
+      ...EMPTY_MANAGER_PERMISSIONS,
+      can_manage_ads_statuses: true,
+    });
+    expect(canManageAccountStatuses(admin)).toBe(true);
+    expect(canManageAdsStatuses(admin)).toBe(true);
+    expect(canManageAccountStatuses(managerLocked)).toBe(false);
+    expect(canManageAdsStatuses(managerLocked)).toBe(false);
+    expect(canManageAccountStatuses(accountCatalogOnly)).toBe(true);
+    expect(canManageAdsStatuses(accountCatalogOnly)).toBe(false);
+    expect(canManageAccountStatuses(adsCatalogOnly)).toBe(false);
+    expect(canManageAdsStatuses(adsCatalogOnly)).toBe(true);
   });
 
   it("employee sees assigned accounts; default edit includes notes and statuses", () => {
@@ -187,6 +210,22 @@ describe("migration 0004 safety review (static)", () => {
   it("restricts account read visibility", () => {
     expect(sql).toContain("can_view_account(auth.uid(), id)");
     expect(lower).not.toMatch(/accounts read.*using \(true\)/);
+  });
+});
+
+describe("migration 0012 manager status catalogue permissions (static)", () => {
+  const sql = readFileSync(
+    join(process.cwd(), "drizzle/migrations/0012_manager_status_catalogue_permissions.sql"),
+    "utf8",
+  );
+
+  it("adds catalogue flags and enforces RLS + delete RPCs", () => {
+    expect(sql).toContain("can_manage_account_statuses");
+    expect(sql).toContain("can_manage_ads_statuses");
+    expect(sql).toContain("manage_account_statuses");
+    expect(sql).toContain("manage_ads_statuses");
+    expect(sql).toContain("account statuses manage write");
+    expect(sql).toContain("ads statuses manage write");
   });
 });
 

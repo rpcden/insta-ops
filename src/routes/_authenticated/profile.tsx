@@ -4,6 +4,7 @@ import { LogOut, Download, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { Database } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -12,14 +13,18 @@ import {
   DEFAULT_EMPLOYEE_PERMISSIONS,
   EMPTY_MANAGER_PERMISSIONS,
   EMPLOYEE_PERMISSION_LABELS,
+  MANAGER_PERMISSION_DESCRIPTIONS,
   MANAGER_PERMISSION_LABELS,
   ROLES,
   ROLE_LABEL,
+  canManageAccountStatuses,
+  canManageAdsStatuses,
   useMe,
   usePeople,
   useAccountStatuses,
   useAdsStatuses,
   type EmployeePermissions,
+  type InstopsMe,
   type ManagerPermissions,
   type Role,
 } from "@/lib/ops";
@@ -91,6 +96,7 @@ function ProfilePage() {
         </section>
 
         {me.data?.isAdmin && <AdminPanel selfId={me.data.id} />}
+        {me.data && !me.data.isAdmin && <ManagerStatusCatalogPanels me={me.data} />}
 
         <Button variant="secondary" className="h-12 w-full rounded-xl" onClick={signOut}><LogOut className="h-4 w-4" /> Sign out</Button>
       </div>
@@ -102,8 +108,31 @@ function slugify(name: string) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 64);
 }
 
-function AdminPanel({ selfId }: { selfId: string }) {
-  const people = usePeople();
+type ManagerPermissionsRow = Database["public"]["Tables"]["manager_permissions"]["Row"];
+
+function managerPermissionsFromRow(row: ManagerPermissionsRow | undefined): ManagerPermissions {
+  if (!row) return { ...EMPTY_MANAGER_PERMISSIONS };
+  return {
+    can_view_inventory: row.can_view_inventory,
+    can_view_account_details: row.can_view_account_details,
+    can_create_accounts: row.can_create_accounts,
+    can_edit_account_fields: row.can_edit_account_fields,
+    can_edit_notes: row.can_edit_notes,
+    can_change_account_status: row.can_change_account_status,
+    can_change_ads_status: row.can_change_ads_status,
+    can_assign_employees: row.can_assign_employees,
+    can_bulk_edit: row.can_bulk_edit,
+    can_view_reports: row.can_view_reports,
+    can_export_data: row.can_export_data,
+    can_reveal_credentials: row.can_reveal_credentials,
+    can_view_activity: row.can_view_activity,
+    can_set_credentials: row.can_set_credentials,
+    can_manage_account_statuses: row.can_manage_account_statuses,
+    can_manage_ads_statuses: row.can_manage_ads_statuses,
+  };
+}
+
+function useStatusCatalogActions() {
   const accStatuses = useAccountStatuses();
   const adsStatuses = useAdsStatuses();
   const qc = useQueryClient();
@@ -111,6 +140,141 @@ function AdminPanel({ selfId }: { selfId: string }) {
   const [statusColor, setStatusColor] = useState("#6366f1");
   const [adsName, setAdsName] = useState("");
   const [adsColor, setAdsColor] = useState("#22c55e");
+
+  const refreshCatalogues = () => {
+    qc.invalidateQueries({ queryKey: ["account-statuses"] });
+    qc.invalidateQueries({ queryKey: ["ads-statuses"] });
+  };
+
+  async function addAccountStatus(e: React.FormEvent) {
+    e.preventDefault();
+    const name = statusName.trim();
+    if (!name) return;
+    const { error } = await supabase.from("account_statuses").insert({
+      name: name.slice(0, 64),
+      slug: slugify(name),
+      color: statusColor,
+      sort_order: (accStatuses.data?.length ?? 0) * 10,
+    });
+    if (error) return toast.error(error.message);
+    setStatusName("");
+    refreshCatalogues();
+  }
+
+  async function addAdsStatus(e: React.FormEvent) {
+    e.preventDefault();
+    const name = adsName.trim();
+    if (!name) return;
+    const { error } = await supabase.from("ads_statuses").insert({
+      name: name.slice(0, 64),
+      slug: slugify(name),
+      color: adsColor,
+      sort_order: (adsStatuses.data?.length ?? 0) * 10,
+    });
+    if (error) return toast.error(error.message);
+    setAdsName("");
+    refreshCatalogues();
+  }
+
+  async function updateAccountStatus(id: string, patch: { name?: string; color?: string }) {
+    const { error } = await supabase.from("account_statuses").update(patch).eq("id", id);
+    if (error) return toast.error(error.message);
+    refreshCatalogues();
+  }
+
+  async function updateAdsStatus(id: string, patch: { name?: string; color?: string }) {
+    const { error } = await supabase.from("ads_statuses").update(patch).eq("id", id);
+    if (error) return toast.error(error.message);
+    refreshCatalogues();
+  }
+
+  async function removeAccountStatus(id: string, replacement: string) {
+    const args = replacement === NONE ? { _id: id } : { _id: id, _replacement_id: replacement };
+    const { error } = await supabase.rpc("delete_account_status", args);
+    if (error) return toast.error(error.message);
+    refreshCatalogues();
+  }
+
+  async function removeAdsStatus(id: string, replacement: string) {
+    const args = replacement === NONE ? { _id: id } : { _id: id, _replacement_id: replacement };
+    const { error } = await supabase.rpc("delete_ads_status", args);
+    if (error) return toast.error(error.message);
+    refreshCatalogues();
+  }
+
+  return {
+    accStatuses,
+    adsStatuses,
+    statusName,
+    statusColor,
+    adsName,
+    adsColor,
+    setStatusName,
+    setStatusColor,
+    setAdsName,
+    setAdsColor,
+    addAccountStatus,
+    addAdsStatus,
+    updateAccountStatus,
+    updateAdsStatus,
+    removeAccountStatus,
+    removeAdsStatus,
+  };
+}
+
+function StatusCatalogPanels({
+  showAccount,
+  showAds,
+  catalog,
+}: {
+  showAccount: boolean;
+  showAds: boolean;
+  catalog: ReturnType<typeof useStatusCatalogActions>;
+}) {
+  if (!showAccount && !showAds) return null;
+  return (
+    <>
+      {showAccount && (
+        <StatusCatalog
+          title="Account statuses"
+          rows={catalog.accStatuses.data ?? []}
+          newName={catalog.statusName}
+          newColor={catalog.statusColor}
+          onNewName={catalog.setStatusName}
+          onNewColor={catalog.setStatusColor}
+          onAdd={catalog.addAccountStatus}
+          onUpdate={catalog.updateAccountStatus}
+          onDelete={catalog.removeAccountStatus}
+        />
+      )}
+      {showAds && (
+        <StatusCatalog
+          title="Ads statuses"
+          rows={catalog.adsStatuses.data ?? []}
+          newName={catalog.adsName}
+          newColor={catalog.adsColor}
+          onNewName={catalog.setAdsName}
+          onNewColor={catalog.setAdsColor}
+          onAdd={catalog.addAdsStatus}
+          onUpdate={catalog.updateAdsStatus}
+          onDelete={catalog.removeAdsStatus}
+        />
+      )}
+    </>
+  );
+}
+
+function ManagerStatusCatalogPanels({ me }: { me: InstopsMe & { email?: string } }) {
+  const catalog = useStatusCatalogActions();
+  const showAccount = canManageAccountStatuses(me);
+  const showAds = canManageAdsStatuses(me);
+  return <StatusCatalogPanels showAccount={showAccount} showAds={showAds} catalog={catalog} />;
+}
+
+function AdminPanel({ selfId }: { selfId: string }) {
+  const people = usePeople();
+  const catalog = useStatusCatalogActions();
+  const qc = useQueryClient();
   const [expandedManager, setExpandedManager] = useState<string | null>(null);
   const [expandedEmployee, setExpandedEmployee] = useState<string | null>(null);
 
@@ -164,7 +328,14 @@ function AdminPanel({ selfId }: { selfId: string }) {
 
   async function saveManagerPermissions(uid: string, perms: ManagerPermissions) {
     const { error } = await supabase.rpc("set_manager_permissions", { _user_id: uid, _permissions: perms });
-    if (error) return toast.error(error.message);
+    if (error) {
+      if (/can_manage_account_statuses|can_manage_ads_statuses|manager_permissions/i.test(error.message)) {
+        return toast.error(
+          "Status catalogue permissions are not in the database yet. Apply drizzle/migrations/0012_manager_status_catalogue_permissions.sql in Supabase SQL Editor, then retry.",
+        );
+      }
+      return toast.error(error.message);
+    }
     toast.success("Manager permissions updated");
     refresh();
   }
@@ -183,90 +354,13 @@ function AdminPanel({ selfId }: { selfId: string }) {
     refresh();
   }
 
-  async function addAccountStatus(e: React.FormEvent) {
-    e.preventDefault();
-    const name = statusName.trim();
-    if (!name) return;
-    const { error } = await supabase.from("account_statuses").insert({
-      name: name.slice(0, 64),
-      slug: slugify(name),
-      color: statusColor,
-      sort_order: (accStatuses.data?.length ?? 0) * 10,
-    });
-    if (error) return toast.error(error.message);
-    setStatusName("");
-    refresh();
-  }
-
-  async function addAdsStatus(e: React.FormEvent) {
-    e.preventDefault();
-    const name = adsName.trim();
-    if (!name) return;
-    const { error } = await supabase.from("ads_statuses").insert({
-      name: name.slice(0, 64),
-      slug: slugify(name),
-      color: adsColor,
-      sort_order: (adsStatuses.data?.length ?? 0) * 10,
-    });
-    if (error) return toast.error(error.message);
-    setAdsName("");
-    refresh();
-  }
-
-  async function updateAccountStatus(id: string, patch: { name?: string; color?: string }) {
-    const { error } = await supabase.from("account_statuses").update(patch).eq("id", id);
-    if (error) return toast.error(error.message);
-    refresh();
-  }
-
-  async function updateAdsStatus(id: string, patch: { name?: string; color?: string }) {
-    const { error } = await supabase.from("ads_statuses").update(patch).eq("id", id);
-    if (error) return toast.error(error.message);
-    refresh();
-  }
-
-  async function removeAccountStatus(id: string, replacement: string) {
-    const args = replacement === NONE ? { _id: id } : { _id: id, _replacement_id: replacement };
-    const { error } = await supabase.rpc("delete_account_status", args);
-    if (error) return toast.error(error.message);
-    refresh();
-  }
-
-  async function removeAdsStatus(id: string, replacement: string) {
-    const args = replacement === NONE ? { _id: id } : { _id: id, _replacement_id: replacement };
-    const { error } = await supabase.rpc("delete_ads_status", args);
-    if (error) return toast.error(error.message);
-    refresh();
-  }
-
   const d = people.data;
   const permByUser = new Map((mgrPerms.data ?? []).map((r) => [r.user_id, r]));
   const empPermByUser = new Map((empPerms.data ?? []).map((r) => [r.user_id, r]));
 
   return (
     <>
-      <StatusCatalog
-        title="Account statuses"
-        rows={accStatuses.data ?? []}
-        newName={statusName}
-        newColor={statusColor}
-        onNewName={setStatusName}
-        onNewColor={setStatusColor}
-        onAdd={addAccountStatus}
-        onUpdate={updateAccountStatus}
-        onDelete={removeAccountStatus}
-      />
-      <StatusCatalog
-        title="Ads statuses"
-        rows={adsStatuses.data ?? []}
-        newName={adsName}
-        newColor={adsColor}
-        onNewName={setAdsName}
-        onNewColor={setAdsColor}
-        onAdd={addAdsStatus}
-        onUpdate={updateAdsStatus}
-        onDelete={removeAdsStatus}
-      />
+      <StatusCatalogPanels showAccount showAds catalog={catalog} />
 
       <section className="card-surface space-y-4 p-4">
         <h2 className="text-sm font-semibold text-muted-foreground">Users & roles</h2>
@@ -287,24 +381,7 @@ function AdminPanel({ selfId }: { selfId: string }) {
                 can_change_ads_status: empRow.can_change_ads_status,
               }
             : { ...DEFAULT_EMPLOYEE_PERMISSIONS };
-          const perms: ManagerPermissions = row
-            ? {
-                can_view_inventory: row.can_view_inventory,
-                can_view_account_details: row.can_view_account_details,
-                can_create_accounts: row.can_create_accounts,
-                can_edit_account_fields: row.can_edit_account_fields,
-                can_edit_notes: row.can_edit_notes,
-                can_change_account_status: row.can_change_account_status,
-                can_change_ads_status: row.can_change_ads_status,
-                can_assign_employees: row.can_assign_employees,
-                can_bulk_edit: row.can_bulk_edit,
-                can_view_reports: row.can_view_reports,
-                can_export_data: row.can_export_data,
-                can_reveal_credentials: row.can_reveal_credentials,
-                can_view_activity: row.can_view_activity,
-                can_set_credentials: row.can_set_credentials,
-              }
-            : { ...EMPTY_MANAGER_PERMISSIONS };
+          const perms = managerPermissionsFromRow(row);
           return (
             <div key={p.id} className="space-y-2 border-b pb-4 last:border-0 last:pb-0">
               <div className="min-w-0">
@@ -412,13 +489,21 @@ function ManagerPermissionEditor({
   return (
     <div className="space-y-2">
       {keys.map((k) => (
-        <label key={k} className="flex items-center gap-2 text-[11px]">
+        <label key={k} className="flex items-start gap-2 text-[11px]">
           <input
             type="checkbox"
+            className="mt-0.5"
             checked={local[k]}
             onChange={(e) => setLocal({ ...local, [k]: e.target.checked })}
           />
-          {MANAGER_PERMISSION_LABELS[k]}
+          <span>
+            {MANAGER_PERMISSION_LABELS[k]}
+            {MANAGER_PERMISSION_DESCRIPTIONS[k] ? (
+              <span className="mt-0.5 block text-[10px] font-normal text-muted-foreground">
+                {MANAGER_PERMISSION_DESCRIPTIONS[k]}
+              </span>
+            ) : null}
+          </span>
         </label>
       ))}
       <Button type="button" size="sm" className="rounded-xl" onClick={() => onSave(local)}>

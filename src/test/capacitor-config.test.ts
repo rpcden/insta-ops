@@ -7,7 +7,7 @@ describe("Capacitor mobile shell config", () => {
     const ts = readFileSync(join(process.cwd(), "capacitor.config.ts"), "utf8");
     expect(ts).toContain('appId: "com.instaops.app"');
     expect(ts).toContain('appName: "InstaOps"');
-    expect(ts).toContain("insta-ops.lovable.app");
+    expect(ts).toContain("instaops.divdev.in");
     expect(ts).toContain("cleartext: false");
     expect(ts).toContain("webDir: \"capacitor-web\"");
   });

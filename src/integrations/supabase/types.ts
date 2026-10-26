@@ -384,6 +384,8 @@ export type Database = {
           can_view_activity: boolean
           can_view_inventory: boolean
           can_view_reports: boolean
+          can_manage_account_statuses: boolean
+          can_manage_ads_statuses: boolean
           updated_at: string
           updated_by: string | null
           user_id: string
@@ -403,6 +405,8 @@ export type Database = {
           can_view_activity?: boolean
           can_view_inventory?: boolean
           can_view_reports?: boolean
+          can_manage_account_statuses?: boolean
+          can_manage_ads_statuses?: boolean
           updated_at?: string
           updated_by?: string | null
           user_id: string
@@ -422,6 +426,8 @@ export type Database = {
           can_view_activity?: boolean
           can_view_inventory?: boolean
           can_view_reports?: boolean
+          can_manage_account_statuses?: boolean
+          can_manage_ads_statuses?: boolean
           updated_at?: string
           updated_by?: string | null
           user_id?: string

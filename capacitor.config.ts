@@ -6,7 +6,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
  *
  * Override for staging: CAPACITOR_SERVER_URL=https://your-host.example npm run cap:sync
  */
-const productionHost = "insta-ops.lovable.app";
+const productionHost = "instaops.divdev.in";
 const serverUrl = (process.env.CAPACITOR_SERVER_URL ?? `https://${productionHost}`).replace(/\/+$/, "");
 
 const config: CapacitorConfig = {
@@ -17,7 +17,7 @@ const config: CapacitorConfig = {
     url: serverUrl,
     cleartext: false,
     androidScheme: "https",
-    allowNavigation: [productionHost, "*.lovable.app", "*.supabase.co", "*.supabase.in"],
+    allowNavigation: [productionHost, "*.supabase.co", "*.supabase.in"],
   },
   android: {
     allowMixedContent: false,

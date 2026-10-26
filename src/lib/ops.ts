@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
-import { buildMe, EMPTY_MANAGER_PERMISSIONS } from "@/lib/instops-permissions";
+import { buildMe, EMPTY_MANAGER_PERMISSIONS, type ManagerPermissions } from "@/lib/instops-permissions";
 import { normalizeAppRole, primaryAppRole, type Role as AppRole } from "@/lib/roles";
 
 export type Role = AppRole;
@@ -37,6 +37,15 @@ export const MANAGER_PERMISSION_LABELS: Record<string, string> = {
   can_reveal_credentials: "Reveal credentials",
   can_view_activity: "View activity / audit history",
   can_set_credentials: "Set / rotate credentials",
+  can_manage_account_statuses: "Manage account statuses",
+  can_manage_ads_statuses: "Manage ads statuses",
+};
+
+export const MANAGER_PERMISSION_DESCRIPTIONS: Partial<Record<keyof ManagerPermissions, string>> = {
+  can_manage_account_statuses:
+    "Create, edit, and delete account status labels and colours in the catalogue (independent of changing status on accounts).",
+  can_manage_ads_statuses:
+    "Create, edit, and delete ads status labels and colours in the catalogue (independent of changing ads status on accounts).",
 };
 
 export const FIELD_LABEL: Record<string, string> = {
@@ -116,6 +125,8 @@ export function useMe() {
             can_reveal_credentials: mgrPerms.can_reveal_credentials,
             can_view_activity: mgrPerms.can_view_activity,
             can_set_credentials: mgrPerms.can_set_credentials,
+            can_manage_account_statuses: mgrPerms.can_manage_account_statuses ?? false,
+            can_manage_ads_statuses: mgrPerms.can_manage_ads_statuses ?? false,
           }
         : isManager
           ? { ...EMPTY_MANAGER_PERMISSIONS }
@@ -266,6 +277,8 @@ export {
   canViewAccount,
   canChangeAccountStatus,
   canChangeAdsStatus,
+  canManageAccountStatuses,
+  canManageAdsStatuses,
   filterInventoryAccounts,
   isAssignedEmployee,
   pickAccountUpdatePatch,

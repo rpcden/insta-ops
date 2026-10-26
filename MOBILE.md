@@ -2,7 +2,7 @@
 
 The web app is **TanStack Start + Nitro** with server-side rendering and server functions. It is **not** a static SPA bundle. Mobile uses **Capacitor** to load the **production HTTPS deployment** in a native WebView so all routes, Supabase auth, and RLS-backed API behavior stay identical to the browser.
 
-**Default production URL:** `https://insta-ops.lovable.app` (see [README.md](./README.md))
+**Default production URL:** `https://instaops.divdev.in` (see `capacitor.config.ts`)
 
 ## Architecture
 
