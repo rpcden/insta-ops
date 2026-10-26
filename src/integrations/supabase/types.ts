@@ -378,6 +378,7 @@ export type Database = {
           can_change_account_status: boolean
           can_change_ads_status: boolean
           can_create_accounts: boolean
+          can_bulk_create_accounts: boolean
           can_edit_account_fields: boolean
           can_edit_notes: boolean
           can_export_data: boolean
@@ -399,6 +400,7 @@ export type Database = {
           can_change_account_status?: boolean
           can_change_ads_status?: boolean
           can_create_accounts?: boolean
+          can_bulk_create_accounts?: boolean
           can_edit_account_fields?: boolean
           can_edit_notes?: boolean
           can_export_data?: boolean
@@ -420,6 +422,7 @@ export type Database = {
           can_change_account_status?: boolean
           can_change_ads_status?: boolean
           can_create_accounts?: boolean
+          can_bulk_create_accounts?: boolean
           can_edit_account_fields?: boolean
           can_edit_notes?: boolean
           can_export_data?: boolean

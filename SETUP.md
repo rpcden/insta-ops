@@ -41,6 +41,7 @@ Migrations are in `drizzle/migrations/`. Apply **in order** on the Supabase SQL 
 15. **`0014_employee_reveal_credentials.sql`** — `can_reveal_credentials` employee flag + `reveal_account_credentials` for assigned accounts
 16. **`0015_create_account_with_credentials.sql`** — atomic create account + encrypted credentials from Home “Add account”
 17. **`0016_bulk_usernames_taken_check.sql`** — `ig_accounts_usernames_taken` for bulk import duplicate detection
+18. **`0017_manager_bulk_create_accounts.sql`** — `can_bulk_create_accounts` manager flag + bulk create RPC auth
 
 **One shot:** paste each file’s contents → Run. Do not truncate or reset the database.
 

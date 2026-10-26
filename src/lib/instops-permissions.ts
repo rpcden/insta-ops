@@ -7,6 +7,7 @@ export type ManagerPermissions = {
   can_view_inventory: boolean;
   can_view_account_details: boolean;
   can_create_accounts: boolean;
+  can_bulk_create_accounts: boolean;
   can_edit_account_fields: boolean;
   can_edit_notes: boolean;
   can_change_account_status: boolean;
@@ -33,6 +34,7 @@ export const EMPTY_MANAGER_PERMISSIONS: ManagerPermissions = {
   can_view_inventory: false,
   can_view_account_details: false,
   can_create_accounts: false,
+  can_bulk_create_accounts: false,
   can_edit_account_fields: false,
   can_edit_notes: false,
   can_change_account_status: false,
@@ -209,6 +211,10 @@ export function canArchiveOrRestore(me: InstopsMe) {
 
 export function canCreateAccounts(me: InstopsMe) {
   return me.isAdmin || (me.isManager && mp(me).can_create_accounts);
+}
+
+export function canBulkCreateAccounts(me: InstopsMe) {
+  return me.isAdmin || (me.isManager && mp(me).can_bulk_create_accounts);
 }
 
 export function canViewReports(me: InstopsMe) {

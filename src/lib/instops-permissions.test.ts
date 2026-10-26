@@ -7,6 +7,7 @@ import {
   canArchiveOrRestore,
   canChangeAccountStatus,
   canChangeAdsStatus,
+  canBulkCreateAccounts,
   canCreateAccounts,
   canEditAccountFields,
   canManageAccountStatuses,
@@ -58,6 +59,7 @@ const fullManagerPerms: ManagerPermissions = {
   can_view_inventory: true,
   can_view_account_details: true,
   can_create_accounts: true,
+  can_bulk_create_accounts: true,
   can_edit_account_fields: true,
   can_edit_notes: true,
   can_change_account_status: true,
@@ -124,6 +126,21 @@ describe("InstaOps permissions (UI mirror of server rules)", () => {
     expect(canManageAdsStatuses(accountCatalogOnly)).toBe(false);
     expect(canManageAccountStatuses(adsCatalogOnly)).toBe(false);
     expect(canManageAdsStatuses(adsCatalogOnly)).toBe(true);
+  });
+
+  it("bulk create permission is independent from single create", () => {
+    const bulkOnly = buildMe(["manager"], {
+      ...EMPTY_MANAGER_PERMISSIONS,
+      can_bulk_create_accounts: true,
+    });
+    const singleOnly = buildMe(["manager"], {
+      ...EMPTY_MANAGER_PERMISSIONS,
+      can_create_accounts: true,
+    });
+    expect(canBulkCreateAccounts(bulkOnly)).toBe(true);
+    expect(canCreateAccounts(bulkOnly)).toBe(false);
+    expect(canBulkCreateAccounts(singleOnly)).toBe(false);
+    expect(canCreateAccounts(singleOnly)).toBe(true);
   });
 
   it("employee sees assigned accounts; default edit includes notes and statuses", () => {
@@ -224,6 +241,19 @@ describe("migration 0004 safety review (static)", () => {
   it("restricts account read visibility", () => {
     expect(sql).toContain("can_view_account(auth.uid(), id)");
     expect(lower).not.toMatch(/accounts read.*using \(true\)/);
+  });
+});
+
+describe("migration 0017 manager bulk create accounts (static)", () => {
+  const sql = readFileSync(
+    join(process.cwd(), "drizzle/migrations/0017_manager_bulk_create_accounts.sql"),
+    "utf8",
+  );
+
+  it("adds bulk create flag and RPC auth helper", () => {
+    expect(sql).toContain("can_bulk_create_accounts");
+    expect(sql).toContain("bulk_create_accounts");
+    expect(sql).toContain("manager_can_create_ig_account");
   });
 });
 

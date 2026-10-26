@@ -13,7 +13,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ROLE_LABEL, timeAgo, useAccounts, useAccountStatuses, useAdsStatuses, useMe, usePeople,
-  resolveAccountStatus, resolveAdsStatus, canCreateAccounts,
+  resolveAccountStatus, resolveAdsStatus, canBulkCreateAccounts, canCreateAccounts,
 } from "@/lib/ops";
 import {
   normalizeInstagramUsername,
@@ -65,7 +65,8 @@ function HomePage() {
   }, [all, q, statusFilter, employeeFilter, people.data, accStatuses.data]);
 
   const firstName = (me.data?.profile?.full_name || me.data?.email || "").split(/[ @]/)[0];
-  const canAdd = me.data && canCreateAccounts(me.data);
+  const canAddSingle = me.data && canCreateAccounts(me.data);
+  const canAddBulk = me.data && canBulkCreateAccounts(me.data);
 
   return (
     <div>
@@ -78,10 +79,10 @@ function HomePage() {
             <h1 className="text-2xl font-semibold">Hi, {firstName || "there"}</h1>
             <p className="text-xs text-muted-foreground">InstaOps · {all.length} accounts</p>
           </div>
-          {canAdd && (
+          {(canAddSingle || canAddBulk) && (
             <div className="flex shrink-0 items-center gap-2">
-              <AddAccount employees={people.data?.employees ?? []} />
-              <BulkAddAccounts employees={people.data?.employees ?? []} />
+              {canAddSingle && <AddAccount employees={people.data?.employees ?? []} />}
+              {canAddBulk && <BulkAddAccounts employees={people.data?.employees ?? []} />}
             </div>
           )}
         </div>

@@ -26,6 +26,7 @@ export const MANAGER_PERMISSION_LABELS: Record<string, string> = {
   can_view_inventory: "View account inventory",
   can_view_account_details: "View account details",
   can_create_accounts: "Create accounts",
+  can_bulk_create_accounts: "Bulk add accounts",
   can_edit_account_fields: "Edit account fields (username)",
   can_edit_notes: "Edit notes",
   can_change_account_status: "Change account status",
@@ -42,6 +43,8 @@ export const MANAGER_PERMISSION_LABELS: Record<string, string> = {
 };
 
 export const MANAGER_PERMISSION_DESCRIPTIONS: Partial<Record<keyof ManagerPermissions, string>> = {
+  can_bulk_create_accounts:
+    "Import multiple Instagram accounts from paste or CSV on Home (independent of single-account create).",
   can_manage_account_statuses:
     "Create, edit, and delete account status labels and colours in the catalogue (independent of changing status on accounts).",
   can_manage_ads_statuses:
@@ -115,6 +118,7 @@ export function useMe() {
             can_view_inventory: mgrPerms.can_view_inventory,
             can_view_account_details: mgrPerms.can_view_account_details,
             can_create_accounts: mgrPerms.can_create_accounts,
+            can_bulk_create_accounts: mgrPerms.can_bulk_create_accounts ?? false,
             can_edit_account_fields: mgrPerms.can_edit_account_fields,
             can_edit_notes: mgrPerms.can_edit_notes,
             can_change_account_status: mgrPerms.can_change_account_status,
@@ -272,6 +276,7 @@ export {
   canRevealCredentials,
   canArchiveOrRestore,
   canCreateAccounts,
+  canBulkCreateAccounts,
   canViewReports,
   canExportData,
   canViewActivity,

@@ -116,6 +116,7 @@ function managerPermissionsFromRow(row: ManagerPermissionsRow | undefined): Mana
     can_view_inventory: row.can_view_inventory,
     can_view_account_details: row.can_view_account_details,
     can_create_accounts: row.can_create_accounts,
+    can_bulk_create_accounts: row.can_bulk_create_accounts,
     can_edit_account_fields: row.can_edit_account_fields,
     can_edit_notes: row.can_edit_notes,
     can_change_account_status: row.can_change_account_status,
@@ -329,6 +330,11 @@ function AdminPanel({ selfId }: { selfId: string }) {
   async function saveManagerPermissions(uid: string, perms: ManagerPermissions) {
     const { error } = await supabase.rpc("set_manager_permissions", { _user_id: uid, _permissions: perms });
     if (error) {
+      if (/can_bulk_create_accounts/i.test(error.message)) {
+        return toast.error(
+          "Bulk create permission is not in the database yet. Apply drizzle/migrations/0017_manager_bulk_create_accounts.sql in Supabase SQL Editor, then retry.",
+        );
+      }
       if (/can_manage_account_statuses|can_manage_ads_statuses|manager_permissions/i.test(error.message)) {
         return toast.error(
           "Status catalogue permissions are not in the database yet. Apply drizzle/migrations/0012_manager_status_catalogue_permissions.sql in Supabase SQL Editor, then retry.",
