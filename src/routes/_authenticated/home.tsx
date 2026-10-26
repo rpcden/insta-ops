@@ -20,6 +20,8 @@ import {
   validateNewAccountPassword,
   validateNewAccountUsername,
 } from "@/lib/account-create";
+import { mapCreateAccountRpcError } from "@/lib/bulk-account-import";
+import { BulkAddAccounts } from "@/components/ops/BulkAddAccounts";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/home")({
@@ -76,7 +78,12 @@ function HomePage() {
             <h1 className="text-2xl font-semibold">Hi, {firstName || "there"}</h1>
             <p className="text-xs text-muted-foreground">InstaOps · {all.length} accounts</p>
           </div>
-          {canAdd && <AddAccount employees={people.data?.employees ?? []} />}
+          {canAdd && (
+            <div className="flex shrink-0 items-center gap-2">
+              <AddAccount employees={people.data?.employees ?? []} />
+              <BulkAddAccounts employees={people.data?.employees ?? []} />
+            </div>
+          )}
         </div>
         <div className="mt-3 flex items-center gap-2">
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -221,23 +228,10 @@ function AddAccount({
     setSaving(false);
 
     if (error) {
-      if (/create_ig_account_with_credentials|42883/i.test(error.message)) {
-        return toast.error(
-          "Account create RPC is missing. Apply drizzle/migrations/0015_create_account_with_credentials.sql in Supabase SQL Editor, then retry.",
-        );
-      }
-      if (/pgp_sym_encrypt|pgcrypto/i.test(error.message)) {
-        return toast.error(
-          "Credential encryption is not configured. Apply drizzle/migrations/0013_pgcrypto_qualified_credentials.sql, then retry.",
-        );
-      }
-      if (/Credential encryption key/i.test(error.message)) {
-        return toast.error("Credential encryption key is not configured in Supabase. See SETUP.md §4.");
-      }
-      if (/Password is required|Invalid Instagram username/i.test(error.message)) {
-        return toast.error(error.message);
-      }
-      return toast.error("Could not create account. Check permissions and try again.");
+      const msg = mapCreateAccountRpcError(error.message);
+      return toast.error(msg.includes("0015") || msg.includes("0013") || msg.includes("SETUP")
+        ? `${msg} See SETUP.md for migration steps.`
+        : msg);
     }
 
     toast.success("Account added");

@@ -40,10 +40,11 @@ Migrations are in `drizzle/migrations/`. Apply **in order** on the Supabase SQL 
 14. **`0013_pgcrypto_qualified_credentials.sql`** — qualify `extensions.pgp_sym_encrypt` / `pgp_sym_decrypt` in credential RPCs (Supabase `pgcrypto` in `extensions` schema)
 15. **`0014_employee_reveal_credentials.sql`** — `can_reveal_credentials` employee flag + `reveal_account_credentials` for assigned accounts
 16. **`0015_create_account_with_credentials.sql`** — atomic create account + encrypted credentials from Home “Add account”
+17. **`0016_bulk_usernames_taken_check.sql`** — `ig_accounts_usernames_taken` for bulk import duplicate detection
 
 **One shot:** paste each file’s contents → Run. Do not truncate or reset the database.
 
-**Credential save errors on new accounts:** ensure **`0013_pgcrypto_qualified_credentials.sql`** is applied (Supabase `pgcrypto` in `extensions` schema) before **`0015`**.
+**Credential save errors on new accounts:** ensure **`0013_pgcrypto_qualified_credentials.sql`** is applied (Supabase `pgcrypto` in `extensions` schema) before **`0015`**. Bulk add also requires **`0015`** and **`0016`**.
 
 **Fast fix for the manager enum error:** run **`0006_app_role_manager_enum_safe.sql`** in the SQL Editor (not `0005` if it failed on `has_role`), then verify:
 

@@ -227,6 +227,18 @@ describe("migration 0004 safety review (static)", () => {
   });
 });
 
+describe("migration 0016 bulk usernames taken (static)", () => {
+  const sql = readFileSync(
+    join(process.cwd(), "drizzle/migrations/0016_bulk_usernames_taken_check.sql"),
+    "utf8",
+  );
+
+  it("defines authorized username duplicate check", () => {
+    expect(sql).toContain("ig_accounts_usernames_taken");
+    expect(sql).toContain("create_accounts");
+  });
+});
+
 describe("migration 0015 create account with credentials (static)", () => {
   const sql = readFileSync(
     join(process.cwd(), "drizzle/migrations/0015_create_account_with_credentials.sql"),

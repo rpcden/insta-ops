@@ -556,6 +556,10 @@ export type Database = {
         }
         Returns: string
       }
+      ig_accounts_usernames_taken: {
+        Args: { _usernames: string[] }
+        Returns: string[]
+      }
       restore_account: {
         Args: { _account_id: string }
         Returns: undefined
