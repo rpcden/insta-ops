@@ -213,6 +213,22 @@ describe("migration 0004 safety review (static)", () => {
   });
 });
 
+describe("migration 0013 pgcrypto qualified credentials (static)", () => {
+  const sql = readFileSync(
+    join(process.cwd(), "drizzle/migrations/0013_pgcrypto_qualified_credentials.sql"),
+    "utf8",
+  );
+
+  it("uses extensions schema for pgcrypto and preserves RPC grants", () => {
+    expect(sql).toContain("extensions.pgp_sym_encrypt");
+    expect(sql).toContain("extensions.pgp_sym_decrypt");
+    expect(sql).not.toMatch(/(?<!extensions\.)pgp_sym_encrypt\(/);
+    expect(sql).not.toMatch(/(?<!extensions\.)pgp_sym_decrypt\(/);
+    expect(sql).toContain("GRANT EXECUTE ON FUNCTION public.set_account_credentials(uuid, text, text)");
+    expect(sql).toContain("GRANT EXECUTE ON FUNCTION public.reveal_account_credentials(uuid, text[])");
+  });
+});
+
 describe("migration 0012 manager status catalogue permissions (static)", () => {
   const sql = readFileSync(
     join(process.cwd(), "drizzle/migrations/0012_manager_status_catalogue_permissions.sql"),

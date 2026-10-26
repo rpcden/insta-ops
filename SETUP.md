@@ -37,6 +37,7 @@ Migrations are in `drizzle/migrations/`. Apply **in order** on the Supabase SQL 
 11. **`0010_employee_permissions.sql`** — `employee_permissions` + `employee_can` / `set_employee_permissions` (notes + status edits on assigned accounts)
 12. **`0011_employee_assigned_edits_patch.sql`** — short re-run if employee saves fail (refreshes guard + enables default edit flags)
 13. **`0012_manager_status_catalogue_permissions.sql`** — `can_manage_account_statuses` / `can_manage_ads_statuses` manager flags + RLS for status catalogues
+14. **`0013_pgcrypto_qualified_credentials.sql`** — qualify `extensions.pgp_sym_encrypt` / `pgp_sym_decrypt` in credential RPCs (Supabase `pgcrypto` in `extensions` schema)
 
 **One shot:** paste each file’s contents → Run. Do not truncate or reset the database.
 
