@@ -547,6 +547,15 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      create_ig_account_with_credentials: {
+        Args: {
+          _username: string
+          _password: string
+          _two_factor?: string
+          _employee_id?: string
+        }
+        Returns: string
+      }
       restore_account: {
         Args: { _account_id: string }
         Returns: undefined

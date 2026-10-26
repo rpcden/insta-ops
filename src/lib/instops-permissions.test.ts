@@ -227,6 +227,20 @@ describe("migration 0004 safety review (static)", () => {
   });
 });
 
+describe("migration 0015 create account with credentials (static)", () => {
+  const sql = readFileSync(
+    join(process.cwd(), "drizzle/migrations/0015_create_account_with_credentials.sql"),
+    "utf8",
+  );
+
+  it("creates account and encrypts credentials atomically", () => {
+    expect(sql).toContain("create_ig_account_with_credentials");
+    expect(sql).toContain("extensions.pgp_sym_encrypt");
+    expect(sql).toContain("slug = 'working'");
+    expect(sql).toContain("slug = 'not-running'");
+  });
+});
+
 describe("migration 0014 employee reveal credentials (static)", () => {
   const sql = readFileSync(
     join(process.cwd(), "drizzle/migrations/0014_employee_reveal_credentials.sql"),

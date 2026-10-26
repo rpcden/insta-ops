@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { validateNewAccountPassword, validateNewAccountUsername } from "@/lib/account-create";
 import { resolveAccountStatus, resolveAdsStatus, type Account } from "@/lib/ops";
 
 /** Account create prerequisites and list resolution (no live Supabase). */
@@ -21,10 +22,8 @@ describe("Dencore inventory flows", () => {
     expect(resolveAdsStatus(acc, ads).name).toBe("Not Running");
   });
 
-  it("requires active status IDs before admin create (guard in UI)", () => {
-    const active = [{ id: "s1", is_active: true }];
-    const canSubmit = active.length > 0 && !!acc.account_status_id && !!acc.ads_status_id;
-    expect(canSubmit).toBe(true);
-    expect(active.filter((s) => s.is_active).length).toBeGreaterThan(0);
+  it("new account form requires password validation before RPC", () => {
+    expect(validateNewAccountUsername("brand.new")).toBeNull();
+    expect(validateNewAccountPassword("")).toMatch(/required/i);
   });
 });

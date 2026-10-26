@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { Search, Plus } from "lucide-react";
+import { Eye, EyeOff, Search, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { StatusChip } from "@/components/ops/StatusChip";
@@ -14,6 +15,11 @@ import {
   ROLE_LABEL, timeAgo, useAccounts, useAccountStatuses, useAdsStatuses, useMe, usePeople,
   resolveAccountStatus, resolveAdsStatus, canCreateAccounts,
 } from "@/lib/ops";
+import {
+  normalizeInstagramUsername,
+  validateNewAccountPassword,
+  validateNewAccountUsername,
+} from "@/lib/account-create";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/home")({
@@ -70,9 +76,7 @@ function HomePage() {
             <h1 className="text-2xl font-semibold">Hi, {firstName || "there"}</h1>
             <p className="text-xs text-muted-foreground">InstaOps · {all.length} accounts</p>
           </div>
-          {canAdd && (
-            <AddAccount statuses={accStatuses.data ?? []} ads={adsStatuses.data ?? []} employees={people.data?.employees ?? []} />
-          )}
+          {canAdd && <AddAccount employees={people.data?.employees ?? []} />}
         </div>
         <div className="mt-3 flex items-center gap-2">
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -115,7 +119,7 @@ function HomePage() {
           <li className="py-10 text-center text-sm text-muted-foreground">
             {all.length === 0
               ? me.data?.isAdmin
-                ? "No accounts yet. Create statuses under Profile, then add an account."
+                ? "No accounts yet. Tap + to add an account."
                 : "No active accounts assigned to you."
               : "No matches."}
           </li>
@@ -170,48 +174,86 @@ function FilterChip({ active, label, onClick }: { active: boolean; label: string
 }
 
 function AddAccount({
-  statuses,
-  ads,
   employees,
 }: {
-  statuses: { id: string; name: string; is_active: boolean }[];
-  ads: { id: string; name: string; is_active: boolean }[];
   employees: { id: string; full_name: string; email?: string | null }[];
 }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [user, setUser] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [twoFactor, setTwoFactor] = useState("");
   const [employeeId, setEmployeeId] = useState("");
-  const [accountStatusId, setAccountStatusId] = useState("");
-  const [adsStatusId, setAdsStatusId] = useState("");
-  const activeStatuses = statuses.filter((s) => s.is_active);
-  const activeAds = ads.filter((s) => s.is_active);
+  const [saving, setSaving] = useState(false);
 
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    const username = user.trim().replace(/^@/, "");
-    if (!/^[A-Za-z0-9._]{1,30}$/.test(username)) return toast.error("Invalid username (max 30, letters/numbers/._)");
-    if (!accountStatusId || !adsStatusId) return toast.error("Select active account and ads statuses first (Profile → Admin).");
-    const { data: code, error: codeErr } = await supabase.rpc("next_account_code");
-    if (codeErr) return toast.error(codeErr.message);
-    const { error } = await supabase.from("ig_accounts").insert({
-      internal_id: code as string,
-      username,
-      profile_url: `https://instagram.com/${username}`,
-      account_status_id: accountStatusId,
-      ads_status_id: adsStatusId,
-      employee_id: employeeId || null,
-    });
-    if (error) return toast.error(error.message);
-    toast.success("Account added");
-    qc.invalidateQueries({ queryKey: ["accounts"] });
-    setOpen(false);
+  function resetForm() {
     setUser("");
+    setPassword("");
+    setShowPassword(false);
+    setTwoFactor("");
     setEmployeeId("");
   }
 
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    const usernameErr = validateNewAccountUsername(user);
+    if (usernameErr) return toast.error(usernameErr);
+    const passwordErr = validateNewAccountPassword(password);
+    if (passwordErr) return toast.error(passwordErr);
+
+    setSaving(true);
+    const username = normalizeInstagramUsername(user);
+    const args: {
+      _username: string;
+      _password: string;
+      _two_factor?: string;
+      _employee_id?: string;
+    } = {
+      _username: username,
+      _password: password,
+    };
+    const tfa = twoFactor.trim();
+    if (tfa) args._two_factor = tfa;
+    if (employeeId) args._employee_id = employeeId;
+
+    const { error } = await supabase.rpc("create_ig_account_with_credentials", args);
+    setSaving(false);
+
+    if (error) {
+      if (/create_ig_account_with_credentials|42883/i.test(error.message)) {
+        return toast.error(
+          "Account create RPC is missing. Apply drizzle/migrations/0015_create_account_with_credentials.sql in Supabase SQL Editor, then retry.",
+        );
+      }
+      if (/pgp_sym_encrypt|pgcrypto/i.test(error.message)) {
+        return toast.error(
+          "Credential encryption is not configured. Apply drizzle/migrations/0013_pgcrypto_qualified_credentials.sql, then retry.",
+        );
+      }
+      if (/Credential encryption key/i.test(error.message)) {
+        return toast.error("Credential encryption key is not configured in Supabase. See SETUP.md §4.");
+      }
+      if (/Password is required|Invalid Instagram username/i.test(error.message)) {
+        return toast.error(error.message);
+      }
+      return toast.error("Could not create account. Check permissions and try again.");
+    }
+
+    toast.success("Account added");
+    qc.invalidateQueries({ queryKey: ["accounts"] });
+    setOpen(false);
+    resetForm();
+  }
+
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) resetForm();
+      }}
+    >
       <DialogTrigger asChild>
         <Button size="icon" className="h-11 w-11 rounded-full" aria-label="Add account"><Plus /></Button>
       </DialogTrigger>
@@ -222,36 +264,67 @@ function AddAccount({
             <Label>Account code</Label>
             <p className="text-xs text-muted-foreground">Assigned automatically (IG-####) on save.</p>
           </div>
-          <Input required maxLength={30} placeholder="Instagram username" value={user} onChange={(e) => setUser(e.target.value)} className="h-11" />
           <div className="space-y-1">
-            <Label>Account status</Label>
-            <Select value={accountStatusId} onValueChange={setAccountStatusId}>
-              <SelectTrigger className="h-11"><SelectValue placeholder="Select status" /></SelectTrigger>
-              <SelectContent>
-                {activeStatuses.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <Label htmlFor="new-ig-username">Instagram username</Label>
+            <Input
+              id="new-ig-username"
+              required
+              maxLength={30}
+              placeholder="Instagram username"
+              value={user}
+              onChange={(e) => setUser(e.target.value)}
+              className="h-11 rounded-xl"
+              autoComplete="off"
+            />
           </div>
           <div className="space-y-1">
-            <Label>Ads status</Label>
-            <Select value={adsStatusId} onValueChange={setAdsStatusId}>
-              <SelectTrigger className="h-11"><SelectValue placeholder="Select ads status" /></SelectTrigger>
-              <SelectContent>
-                {activeAds.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <Label htmlFor="new-ig-password">Password</Label>
+            <div className="relative">
+              <Input
+                id="new-ig-password"
+                required
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="h-11 rounded-xl pr-11"
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="absolute top-1/2 right-1 h-9 w-9 -translate-y-1/2"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                onClick={() => setShowPassword((v) => !v)}
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </Button>
+            </div>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="new-ig-2fa">2FA / backup codes (optional)</Label>
+            <Textarea
+              id="new-ig-2fa"
+              value={twoFactor}
+              onChange={(e) => setTwoFactor(e.target.value)}
+              className="min-h-[88px] rounded-xl"
+              placeholder="Authenticator backup codes or 2FA secret"
+              autoComplete="off"
+            />
           </div>
           <div className="space-y-1">
             <Label>Assigned employee (optional)</Label>
             <Select value={employeeId || NONE} onValueChange={(v) => setEmployeeId(v === NONE ? "" : v)}>
-              <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-11 rounded-xl"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE}>Unassigned</SelectItem>
                 {employees.map((e) => <SelectItem key={e.id} value={e.id}>{e.full_name || e.email}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
-          <Button type="submit" className="h-11 w-full" disabled={!activeStatuses.length || !activeAds.length}>Add account</Button>
+          <Button type="submit" className="h-11 w-full rounded-xl" disabled={saving}>
+            {saving ? "Adding…" : "Add account"}
+          </Button>
         </form>
       </DialogContent>
     </Dialog>
