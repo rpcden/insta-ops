@@ -105,6 +105,7 @@ export function useMe() {
             can_edit_notes: empPerms.can_edit_notes,
             can_change_account_status: empPerms.can_change_account_status,
             can_change_ads_status: empPerms.can_change_ads_status,
+            can_reveal_credentials: empPerms.can_reveal_credentials ?? false,
           }
         : isEmployeeRole
           ? null

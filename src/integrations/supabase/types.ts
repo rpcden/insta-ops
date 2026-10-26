@@ -338,6 +338,7 @@ export type Database = {
           can_change_account_status: boolean
           can_change_ads_status: boolean
           can_edit_notes: boolean
+          can_reveal_credentials: boolean
           updated_at: string
           updated_by: string | null
           user_id: string
@@ -346,6 +347,7 @@ export type Database = {
           can_change_account_status?: boolean
           can_change_ads_status?: boolean
           can_edit_notes?: boolean
+          can_reveal_credentials?: boolean
           updated_at?: string
           updated_by?: string | null
           user_id: string
@@ -354,6 +356,7 @@ export type Database = {
           can_change_account_status?: boolean
           can_change_ads_status?: boolean
           can_edit_notes?: boolean
+          can_reveal_credentials?: boolean
           updated_at?: string
           updated_by?: string | null
           user_id?: string

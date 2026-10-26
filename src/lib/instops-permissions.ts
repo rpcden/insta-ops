@@ -26,6 +26,7 @@ export type EmployeePermissions = {
   can_edit_notes: boolean;
   can_change_account_status: boolean;
   can_change_ads_status: boolean;
+  can_reveal_credentials: boolean;
 };
 
 export const EMPTY_MANAGER_PERMISSIONS: ManagerPermissions = {
@@ -52,12 +53,14 @@ export const DEFAULT_EMPLOYEE_PERMISSIONS: EmployeePermissions = {
   can_edit_notes: true,
   can_change_account_status: true,
   can_change_ads_status: true,
+  can_reveal_credentials: false,
 };
 
 export const EMPLOYEE_PERMISSION_LABELS: Record<keyof EmployeePermissions, string> = {
   can_edit_notes: "Edit notes on assigned accounts",
   can_change_account_status: "Change account status on assigned accounts",
   can_change_ads_status: "Change ads status on assigned accounts",
+  can_reveal_credentials: "View and copy password / 2FA on assigned accounts",
 };
 
 /** Mirrors client UI gates; Postgres RLS + triggers are authoritative. */
@@ -113,6 +116,7 @@ export function ep(me: InstopsMe): EmployeePermissions {
       can_edit_notes: false,
       can_change_account_status: false,
       can_change_ads_status: false,
+      can_reveal_credentials: false,
     };
   }
   return { ...DEFAULT_EMPLOYEE_PERMISSIONS, ...(me.employeePermissions ?? {}) };
@@ -195,6 +199,7 @@ export function canChangeAdsStatus(me: InstopsMe, acc: Account) {
 export function canRevealCredentials(me: InstopsMe, acc: Account) {
   if (me.isAdmin) return true;
   if (me.isManager && canViewAccount(me, acc)) return mp(me).can_reveal_credentials;
+  if (isAssignedEmployee(me, acc)) return ep(me).can_reveal_credentials;
   return false;
 }
 

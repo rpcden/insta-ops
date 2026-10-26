@@ -82,6 +82,7 @@ describe("InstaOps permissions (UI mirror of server rules)", () => {
     can_edit_notes: true,
     can_change_account_status: false,
     can_change_ads_status: false,
+    can_reveal_credentials: false,
   });
   const acc = account();
   const unassigned = account({ id: "acc-2", employee_id: null });
@@ -184,7 +185,20 @@ describe("InstaOps permissions (UI mirror of server rules)", () => {
       can_edit_notes: true,
       can_change_account_status: true,
       can_change_ads_status: true,
+      can_reveal_credentials: false,
     });
+  });
+
+  it("employee can reveal credentials on assigned account when granted", () => {
+    const employeeReveal = buildMe(["employee"], null, employeeA, {
+      can_edit_notes: true,
+      can_change_account_status: true,
+      can_change_ads_status: true,
+      can_reveal_credentials: true,
+    });
+    expect(canRevealCredentials(employee, acc)).toBe(false);
+    expect(canRevealCredentials(employeeReveal, acc)).toBe(true);
+    expect(canRevealCredentials(employeeReveal, unassigned)).toBe(false);
   });
 });
 
@@ -210,6 +224,20 @@ describe("migration 0004 safety review (static)", () => {
   it("restricts account read visibility", () => {
     expect(sql).toContain("can_view_account(auth.uid(), id)");
     expect(lower).not.toMatch(/accounts read.*using \(true\)/);
+  });
+});
+
+describe("migration 0014 employee reveal credentials (static)", () => {
+  const sql = readFileSync(
+    join(process.cwd(), "drizzle/migrations/0014_employee_reveal_credentials.sql"),
+    "utf8",
+  );
+
+  it("adds employee reveal flag and RPC branch", () => {
+    expect(sql).toContain("can_reveal_credentials");
+    expect(sql).toContain("reveal_credentials");
+    expect(sql).toContain("employee_can");
+    expect(sql).toContain("employee_id = uid");
   });
 });
 

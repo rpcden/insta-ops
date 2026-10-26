@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Archive, ArchiveRestore, Eye, EyeOff } from "lucide-react";
+import { ArrowLeft, Archive, ArchiveRestore, Copy, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -116,10 +116,26 @@ function Details() {
     if (!canRevealCredentials(me.data!, acc!)) return toast.error("Not authorized");
     if (!confirm("Reveal credentials? This action is audited.")) return;
     const { data, error } = await supabase.rpc("reveal_account_credentials", { _account_id: id, _fields: fields });
-    if (error) return toast.error(error.message);
+    if (error) {
+      if (/employee_can|reveal_credentials|Forbidden|Account not found/i.test(error.message)) {
+        return toast.error(
+          "Reveal blocked by database rules. Apply drizzle/migrations/0014_employee_reveal_credentials.sql and ensure Admin enabled “View and copy password / 2FA” for this employee.",
+        );
+      }
+      return toast.error(error.message);
+    }
     const obj = (data ?? {}) as { password?: string; twoFactor?: string | null };
     setRevealed((r) => ({ ...r, ...obj }));
     qc.invalidateQueries({ queryKey: ["logs"] });
+  }
+
+  async function copyCredential(label: string, value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copied`);
+    } catch {
+      toast.error("Could not copy to clipboard");
+    }
   }
 
   async function archive() {
@@ -244,10 +260,32 @@ function Details() {
             </div>
           )}
           {revealed?.password && (
-            <p className="rounded-xl bg-muted p-2 font-mono text-sm break-all">{revealed.password}</p>
+            <div className="flex flex-wrap items-start gap-2">
+              <p className="min-w-0 flex-1 rounded-xl bg-muted p-2 font-mono text-sm break-all">{revealed.password}</p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="rounded-xl shrink-0"
+                onClick={() => copyCredential("Password", revealed.password!)}
+              >
+                <Copy className="h-4 w-4" /> Copy
+              </Button>
+            </div>
           )}
           {revealed?.twoFactor && (
-            <p className="rounded-xl bg-muted p-2 font-mono text-sm whitespace-pre-wrap break-all">{revealed.twoFactor}</p>
+            <div className="flex flex-wrap items-start gap-2">
+              <p className="min-w-0 flex-1 rounded-xl bg-muted p-2 font-mono text-sm whitespace-pre-wrap break-all">{revealed.twoFactor}</p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="rounded-xl shrink-0"
+                onClick={() => copyCredential("2FA", revealed.twoFactor!)}
+              >
+                <Copy className="h-4 w-4" /> Copy
+              </Button>
+            </div>
           )}
           {perms.credentials && (
             <div className="space-y-2 pt-2">

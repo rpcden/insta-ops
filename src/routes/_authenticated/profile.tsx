@@ -343,6 +343,11 @@ function AdminPanel({ selfId }: { selfId: string }) {
   async function saveEmployeePermissions(uid: string, perms: EmployeePermissions) {
     const { error } = await supabase.rpc("set_employee_permissions", { _user_id: uid, _permissions: perms });
     if (error) {
+      if (/can_reveal_credentials/i.test(error.message)) {
+        return toast.error(
+          "Employee credential permission is not in the database yet. Apply drizzle/migrations/0014_employee_reveal_credentials.sql in Supabase SQL Editor, then retry.",
+        );
+      }
       if (/set_employee_permissions|employee_permissions/i.test(error.message)) {
         return toast.error(
           "Employee permissions are not in the database yet. Apply drizzle/migrations/0010_employee_permissions.sql in Supabase SQL Editor, then retry.",
@@ -379,6 +384,7 @@ function AdminPanel({ selfId }: { selfId: string }) {
                 can_edit_notes: empRow.can_edit_notes,
                 can_change_account_status: empRow.can_change_account_status,
                 can_change_ads_status: empRow.can_change_ads_status,
+                can_reveal_credentials: empRow.can_reveal_credentials ?? false,
               }
             : { ...DEFAULT_EMPLOYEE_PERMISSIONS };
           const perms = managerPermissionsFromRow(row);
