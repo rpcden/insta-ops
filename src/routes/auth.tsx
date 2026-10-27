@@ -1,28 +1,45 @@
-import { createFileRoute, Outlet, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { resolvePostAuthPath } from "@/lib/app-access";
+import {
+  markPasswordRecoveryPending,
+  shouldDeferAuthenticatedRedirect,
+} from "@/lib/auth-flow";
+import { AUTH_LAYOUT_SESSION_EVENTS, redirectAuthenticatedUserIfAllowed } from "@/lib/auth-session-redirect";
 
 export const Route = createFileRoute("/auth")({
   component: AuthLayout,
 });
 
-/** Layout for /auth/* — child routes (sign-in, signup, forgot password, etc.) render in Outlet. */
+/** Layout for /auth/* — child routes render in Outlet. Recovery and confirm defer auto-redirect. */
 function AuthLayout() {
   const navigate = useNavigate();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   useEffect(() => {
-    void (async () => {
-      const { data } = await supabase.auth.getSession();
-      if (data.session) navigate({ to: await resolvePostAuthPath(), replace: true });
-    })();
-    const { data } = supabase.auth.onAuthStateChange((e, s) => {
-      if (s && e === "SIGNED_IN") {
+    void redirectAuthenticatedUserIfAllowed(pathname, (opts) => navigate(opts));
+
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!session) return;
+
+      if (event === "PASSWORD_RECOVERY") {
+        markPasswordRecoveryPending();
+        return;
+      }
+
+      const currentPath =
+        typeof window !== "undefined" ? window.location.pathname : pathname;
+      if (shouldDeferAuthenticatedRedirect(currentPath)) {
+        return;
+      }
+
+      if (AUTH_LAYOUT_SESSION_EVENTS.has(event)) {
         void resolvePostAuthPath().then((to) => navigate({ to, replace: true }));
       }
     });
     return () => data.subscription.unsubscribe();
-  }, [navigate]);
+  }, [navigate, pathname]);
 
   return <Outlet />;
 }

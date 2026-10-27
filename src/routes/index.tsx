@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { resolvePostAuthPath } from "@/lib/app-access";
+import { shouldDeferAuthenticatedRedirect } from "@/lib/auth-flow";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/")({
@@ -24,7 +25,7 @@ function Index() {
     void (async () => {
       try {
         const { data } = await supabase.auth.getSession();
-        if (data.session) {
+        if (data.session && !shouldDeferAuthenticatedRedirect(window.location.pathname)) {
           navigate({ to: await resolvePostAuthPath(), replace: true });
           return;
         }

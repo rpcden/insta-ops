@@ -3,6 +3,11 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { resolvePostAuthPath } from "@/lib/app-access";
+import {
+  clearPasswordRecoveryPending,
+  markPasswordRecoveryPending,
+  urlIndicatesPasswordRecovery,
+} from "@/lib/auth-flow";
 import { validatePasswordPair } from "@/lib/auth-password";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,16 +29,41 @@ function ResetPasswordPage() {
   const [done, setDone] = useState(false);
 
   useEffect(() => {
+    markPasswordRecoveryPending();
+
     let cancelled = false;
-    async function init() {
+
+    async function establishRecoverySession() {
+      const href = window.location.href;
+      if (urlIndicatesPasswordRecovery(href) || href.includes("code=") || href.includes("access_token")) {
+        if (urlIndicatesPasswordRecovery(href)) {
+          markPasswordRecoveryPending();
+        }
+        if (href.includes("code=") || href.includes("access_token")) {
+          const { error } = await supabase.auth.exchangeCodeForSession(href);
+          if (error) {
+            toast.error(error.message);
+            return;
+          }
+        }
+      }
+
       const { data, error } = await supabase.auth.getSession();
       if (error) toast.error(error.message);
       if (!cancelled) setReady(!!data.session);
     }
+
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "PASSWORD_RECOVERY" || session) setReady(true);
+      if (event === "PASSWORD_RECOVERY") {
+        markPasswordRecoveryPending();
+      }
+      if (session && (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN" || event === "INITIAL_SESSION")) {
+        setReady(true);
+      }
     });
-    void init();
+
+    void establishRecoverySession();
+
     return () => {
       cancelled = true;
       sub.subscription.unsubscribe();
@@ -48,6 +78,7 @@ function ResetPasswordPage() {
     try {
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
+      clearPasswordRecoveryPending();
       setDone(true);
       const dest = await resolvePostAuthPath();
       toast.success("Password updated.");
@@ -75,7 +106,7 @@ function ResetPasswordPage() {
   }
 
   return (
-    <div className="hero-glow flex min-h-screen flex-col justify-center px-6 py-10">
+    <div className="hero-glow flex min-h-screen flex-col justify-center px-6 py-10" data-testid="reset-password-form">
       <div className="mx-auto w-full max-w-sm">
         <h1 className="text-3xl font-semibold">New password</h1>
         <p className="mt-1 text-sm text-muted-foreground">Choose a strong password for your account.</p>
