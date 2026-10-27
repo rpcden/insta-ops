@@ -13,10 +13,14 @@ Create `.env` locally (never commit). From **Supabase → Project Settings → A
 
 | Variable | Where used |
 |----------|------------|
-| `VITE_SUPABASE_URL` | Browser client |
+| `VITE_SUPABASE_URL` | Browser client (build-time) |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Browser client (anon / publishable key) |
-| `SUPABASE_URL` | SSR / server |
-| `SUPABASE_PUBLISHABLE_KEY` | SSR / server |
+| `SUPABASE_URL` | Server functions / SSR (recommended in production) |
+| `SUPABASE_PUBLISHABLE_KEY` | Server functions (validates user JWT for RPCs such as signup approval) |
+
+Server code also **falls back** to `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` when the `SUPABASE_*` names are unset, but many hosts (Cloudflare Workers) only inject `VITE_*` at build time. For **signup approve/reject** and other server functions, configure **`SUPABASE_URL`** and **`SUPABASE_PUBLISHABLE_KEY`** in the **Lovable Cloud / Cloudflare** environment dashboard so they exist at **runtime** on the worker.
+
+Optional (server-only, never `VITE_*`): `SUPABASE_SERVICE_ROLE_KEY` — only needed for admin client (`client.server.ts`), not for signup approval (uses the reviewer’s Bearer token + RLS/RPC).
 
 Do **not** put `SUPABASE_SERVICE_ROLE_KEY`, `DENCORE_CREDENTIALS_KEY`, or `app.dencore_credentials_key` in `.env` committed to the repo. For production hosts (Lovable, Cloudflare), set env vars in the host dashboard only.
 
