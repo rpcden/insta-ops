@@ -383,7 +383,6 @@ function AdminPanel({ selfId }: { selfId: string }) {
   return (
     <>
       <StatusCatalogPanels showAccount showAds catalog={catalog} />
-      <SignupRequestsPanel selfId={selfId} />
 
       <section className="card-surface space-y-4 p-4">
         <h2 className="text-sm font-semibold text-muted-foreground">Users & roles</h2>
@@ -467,6 +466,8 @@ function AdminPanel({ selfId }: { selfId: string }) {
         })}
         <p className="text-[11px] text-muted-foreground">Create users in Supabase Auth (Dashboard → Users). They appear here after first sign-in.</p>
       </section>
+
+      <SignupRequestsPanel selfId={selfId} />
     </>
   );
 }
