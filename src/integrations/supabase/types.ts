@@ -390,6 +390,7 @@ export type Database = {
           can_view_reports: boolean
           can_manage_account_statuses: boolean
           can_manage_ads_statuses: boolean
+          can_manage_signup_requests: boolean
           updated_at: string
           updated_by: string | null
           user_id: string
@@ -412,6 +413,7 @@ export type Database = {
           can_view_reports?: boolean
           can_manage_account_statuses?: boolean
           can_manage_ads_statuses?: boolean
+          can_manage_signup_requests?: boolean
           updated_at?: string
           updated_by?: string | null
           user_id: string
@@ -434,6 +436,7 @@ export type Database = {
           can_view_reports?: boolean
           can_manage_account_statuses?: boolean
           can_manage_ads_statuses?: boolean
+          can_manage_signup_requests?: boolean
           updated_at?: string
           updated_by?: string | null
           user_id?: string
@@ -477,6 +480,56 @@ export type Database = {
           subject_user_id?: string | null
         }
         Relationships: []
+      }
+      signup_requests: {
+        Row: {
+          id: string
+          user_id: string
+          email: string
+          full_name: string
+          status: Database["public"]["Enums"]["request_status"]
+          email_verified_at: string | null
+          reviewed_by: string | null
+          reviewed_at: string | null
+          rejection_reason: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          email: string
+          full_name?: string
+          status?: Database["public"]["Enums"]["request_status"]
+          email_verified_at?: string | null
+          reviewed_by?: string | null
+          reviewed_at?: string | null
+          rejection_reason?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          email?: string
+          full_name?: string
+          status?: Database["public"]["Enums"]["request_status"]
+          email_verified_at?: string | null
+          reviewed_by?: string | null
+          reviewed_at?: string | null
+          rejection_reason?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "signup_requests_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       teams: {
         Row: {
@@ -574,6 +627,54 @@ export type Database = {
       delete_ads_status: {
         Args: { _id: string; _replacement_id?: string }
         Returns: undefined
+      }
+      decide_signup_request: {
+        Args: {
+          _request_id: string
+          _decision: string
+          _rejection_reason?: string | null
+        }
+        Returns: {
+          outcome: string
+          recipient_email: string
+          recipient_name: string
+        }[]
+      }
+      get_my_signup_request: {
+        Args: never
+        Returns: {
+          id: string
+          status: Database["public"]["Enums"]["request_status"]
+          email_verified_at: string | null
+          email_confirmed: boolean
+          created_at: string
+          reviewed_at: string | null
+          rejection_reason: string | null
+        }[]
+      }
+      list_signup_requests_for_reviewer: {
+        Args: never
+        Returns: {
+          id: string
+          user_id: string
+          email: string
+          full_name: string
+          status: Database["public"]["Enums"]["request_status"]
+          email_verified_at: string | null
+          email_confirmed: boolean
+          created_at: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          rejection_reason: string | null
+        }[]
+      }
+      resubmit_signup_request: {
+        Args: never
+        Returns: undefined
+      }
+      has_app_access: {
+        Args: { _uid: string }
+        Returns: boolean
       }
       reveal_account_credentials: {
         Args: { _account_id: string; _fields: string[] }

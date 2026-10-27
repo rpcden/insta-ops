@@ -42,6 +42,7 @@ Migrations are in `drizzle/migrations/`. Apply **in order** on the Supabase SQL 
 16. **`0015_create_account_with_credentials.sql`** — atomic create account + encrypted credentials from Home “Add account”
 17. **`0016_bulk_usernames_taken_check.sql`** — `ig_accounts_usernames_taken` for bulk import duplicate detection
 18. **`0017_manager_bulk_create_accounts.sql`** — `can_bulk_create_accounts` manager flag + bulk create RPC auth
+19. **`0024_signup_requests_onboarding.sql`** — self-service signup requests, `can_manage_signup_requests`, approval RPCs, and updated `handle_new_user` for pending-approval signups
 
 **One shot:** paste each file’s contents → Run. Do not truncate or reset the database.
 
@@ -137,7 +138,18 @@ As an authenticated admin in the app, open an account → set a test password �
 3. **Profile → Account statuses / Ads statuses:** create at least one **active** row in each catalogue (required before **Add account** on Home).
 4. **Home → Add account (Admin):** username, statuses, optional team; account code is generated via `next_account_code()`.
 
-Disable public sign-up in **Authentication → Providers** if you want Admin-only user creation (recommended for InstaOps).
+### Self-service signup & password reset (after `0024`)
+
+1. **Authentication → Providers → Email:** enable email signups if employees may request access from `/auth/signup`.
+2. **Authentication → URL configuration:** add redirect URLs for your deployed origin (and `http://localhost:8080` for local dev):
+   - `/auth/confirm` (email verification)
+   - `/auth/reset-password` (password recovery)
+3. **Approval / rejection emails (server):** set on the host (not in git):
+   - `RESEND_API_KEY` — if your Supabase SMTP uses Resend (common)
+   - `INSTAOPS_EMAIL_FROM` — verified sender address (e.g. `InstaOps <onboarding@yourdomain.com>`)
+   If these are unset, approve/reject still works in the database; emails are skipped with a server log warning.
+
+Admin-provisioned users (Dashboard → **Add user**) still receive the **Employee** role on first sign-in unless metadata includes `signup_intent: pending_approval` (self-service signups set this automatically).
 
 ## 7. Run locally
 

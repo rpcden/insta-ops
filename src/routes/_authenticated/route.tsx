@@ -1,13 +1,30 @@
-import { createFileRoute, Link, Outlet, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, redirect, useRouterState } from "@tanstack/react-router";
 import { Home, BarChart3, User } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { hasAppAccess } from "@/lib/signup-access";
+import { normalizeAppRole } from "@/lib/roles";
 import { canViewReports, useLiveSync, useMe } from "@/lib/ops";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
-  beforeLoad: async () => {
+  beforeLoad: async ({ location }) => {
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/auth" });
+
+    const { data: roleRows, error } = await supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", data.user.id);
+    if (error) throw error;
+    const roles = (roleRows ?? []).map((x) => normalizeAppRole(x.role));
+    const onboarding = location.pathname.startsWith("/onboarding");
+
+    if (!hasAppAccess(roles) && !onboarding) {
+      throw redirect({ to: "/onboarding/pending" });
+    }
+    if (hasAppAccess(roles) && onboarding) {
+      throw redirect({ to: "/home" });
+    }
   },
   component: Layout,
 });
@@ -15,6 +32,10 @@ export const Route = createFileRoute("/_authenticated")({
 function Layout() {
   useLiveSync();
   const me = useMe();
+  const onboardingOnly = useRouterState({ select: (s) => s.location.pathname.startsWith("/onboarding") });
+  if (onboardingOnly) {
+    return <Outlet />;
+  }
   const items = [
     { to: "/home", label: "Home", icon: Home },
     ...(me.data && canViewReports(me.data) ? [{ to: "/reports" as const, label: "Reports", icon: BarChart3 }] : []),

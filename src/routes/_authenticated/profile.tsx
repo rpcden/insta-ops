@@ -19,6 +19,7 @@ import {
   ROLE_LABEL,
   canManageAccountStatuses,
   canManageAdsStatuses,
+  canManageSignupRequests,
   useMe,
   usePeople,
   useAccountStatuses,
@@ -30,6 +31,7 @@ import {
 } from "@/lib/ops";
 import { isSupportedAppRole, primaryAppRole } from "@/lib/roles";
 import { StatusChip } from "@/components/ops/StatusChip";
+import { SignupRequestsPanel } from "@/components/ops/SignupRequestsPanel";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/profile")({
@@ -96,6 +98,9 @@ function ProfilePage() {
         </section>
 
         {me.data?.isAdmin && <AdminPanel selfId={me.data.id} />}
+        {me.data && canManageSignupRequests(me.data) && !me.data.isAdmin && (
+          <SignupRequestsPanel selfId={me.data.id} />
+        )}
         {me.data && !me.data.isAdmin && <ManagerStatusCatalogPanels me={me.data} />}
 
         <Button variant="secondary" className="h-12 w-full rounded-xl" onClick={signOut}><LogOut className="h-4 w-4" /> Sign out</Button>
@@ -130,6 +135,7 @@ function managerPermissionsFromRow(row: ManagerPermissionsRow | undefined): Mana
     can_set_credentials: row.can_set_credentials,
     can_manage_account_statuses: row.can_manage_account_statuses,
     can_manage_ads_statuses: row.can_manage_ads_statuses,
+    can_manage_signup_requests: row.can_manage_signup_requests ?? false,
   };
 }
 
@@ -335,6 +341,11 @@ function AdminPanel({ selfId }: { selfId: string }) {
           "Bulk create permission is not in the database yet. Apply drizzle/migrations/0017_manager_bulk_create_accounts.sql in Supabase SQL Editor, then retry.",
         );
       }
+      if (/can_manage_signup_requests/i.test(error.message)) {
+        return toast.error(
+          "Signup request permission is not in the database yet. Apply drizzle/migrations/0024_signup_requests_onboarding.sql in Supabase SQL Editor, then retry.",
+        );
+      }
       if (/can_manage_account_statuses|can_manage_ads_statuses|manager_permissions/i.test(error.message)) {
         return toast.error(
           "Status catalogue permissions are not in the database yet. Apply drizzle/migrations/0012_manager_status_catalogue_permissions.sql in Supabase SQL Editor, then retry.",
@@ -372,6 +383,7 @@ function AdminPanel({ selfId }: { selfId: string }) {
   return (
     <>
       <StatusCatalogPanels showAccount showAds catalog={catalog} />
+      <SignupRequestsPanel selfId={selfId} />
 
       <section className="card-surface space-y-4 p-4">
         <h2 className="text-sm font-semibold text-muted-foreground">Users & roles</h2>

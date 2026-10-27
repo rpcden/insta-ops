@@ -12,6 +12,7 @@ import {
   canEditAccountFields,
   canManageAccountStatuses,
   canManageAdsStatuses,
+  canManageSignupRequests,
   canRevealCredentials,
   canViewAccount,
   canViewReports,
@@ -73,6 +74,7 @@ const fullManagerPerms: ManagerPermissions = {
   can_set_credentials: true,
   can_manage_account_statuses: true,
   can_manage_ads_statuses: true,
+  can_manage_signup_requests: true,
 };
 
 describe("InstaOps permissions (UI mirror of server rules)", () => {
@@ -326,6 +328,27 @@ describe("migration 0012 manager status catalogue permissions (static)", () => {
     expect(sql).toContain("manage_ads_statuses");
     expect(sql).toContain("account statuses manage write");
     expect(sql).toContain("ads statuses manage write");
+  });
+});
+
+describe("migration 0024 signup requests onboarding (static)", () => {
+  const sql = readFileSync(
+    join(process.cwd(), "drizzle/migrations/0024_signup_requests_onboarding.sql"),
+    "utf8",
+  );
+  const lower = sql.toLowerCase();
+
+  it("does not drop core tables or store passwords", () => {
+    expect(lower).not.toMatch(/drop table public\.(ig_accounts|profiles|user_roles)/);
+    expect(lower).not.toMatch(/password text/);
+  });
+
+  it("defines signup workflow and manager permission", () => {
+    expect(sql).toContain("signup_requests");
+    expect(sql).toContain("can_manage_signup_requests");
+    expect(sql).toContain("decide_signup_request");
+    expect(sql).toContain("signup_intent");
+    expect(sql).toContain("has_app_access");
   });
 });
 

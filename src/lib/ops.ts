@@ -40,6 +40,7 @@ export const MANAGER_PERMISSION_LABELS: Record<string, string> = {
   can_set_credentials: "Set / rotate credentials",
   can_manage_account_statuses: "Manage account statuses",
   can_manage_ads_statuses: "Manage ads statuses",
+  can_manage_signup_requests: "Review signup requests",
 };
 
 export const MANAGER_PERMISSION_DESCRIPTIONS: Partial<Record<keyof ManagerPermissions, string>> = {
@@ -49,6 +50,8 @@ export const MANAGER_PERMISSION_DESCRIPTIONS: Partial<Record<keyof ManagerPermis
     "Create, edit, and delete account status labels and colours in the catalogue (independent of changing status on accounts).",
   can_manage_ads_statuses:
     "Create, edit, and delete ads status labels and colours in the catalogue (independent of changing ads status on accounts).",
+  can_manage_signup_requests:
+    "Approve or reject employee signup requests (Admin always has this access).",
 };
 
 export const FIELD_LABEL: Record<string, string> = {
@@ -132,6 +135,7 @@ export function useMe() {
             can_set_credentials: mgrPerms.can_set_credentials,
             can_manage_account_statuses: mgrPerms.can_manage_account_statuses ?? false,
             can_manage_ads_statuses: mgrPerms.can_manage_ads_statuses ?? false,
+            can_manage_signup_requests: mgrPerms.can_manage_signup_requests ?? false,
           }
         : isManager
           ? { ...EMPTY_MANAGER_PERMISSIONS }
@@ -285,6 +289,7 @@ export {
   canChangeAdsStatus,
   canManageAccountStatuses,
   canManageAdsStatuses,
+  canManageSignupRequests,
   filterInventoryAccounts,
   isAssignedEmployee,
   pickAccountUpdatePatch,

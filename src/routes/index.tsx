@@ -1,6 +1,8 @@
-import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { resolvePostAuthPath } from "@/lib/app-access";
+import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -16,16 +18,46 @@ export const Route = createFileRoute("/")({
 
 function Index() {
   const navigate = useNavigate();
+  const [checking, setChecking] = useState(true);
+
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      navigate({ to: data.session ? "/home" : "/auth", replace: true });
-    });
+    void (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (data.session) {
+          navigate({ to: await resolvePostAuthPath(), replace: true });
+          return;
+        }
+      } finally {
+        setChecking(false);
+      }
+    })();
   }, [navigate]);
+
+  if (checking) {
+    return (
+      <div className="hero-glow flex min-h-screen flex-col items-center justify-center px-6 text-center">
+        <img src="/icon-192.png" alt="" width={72} height={72} className="rounded-2xl" />
+        <p className="mt-4 text-sm text-muted-foreground">Loading…</p>
+      </div>
+    );
+  }
+
   return (
-    <div className="hero-glow flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center">
-      <img src="/icon-192.png" alt="" width={72} height={72} className="rounded-2xl" />
-      <h1 className="text-2xl font-semibold">InstaOps Manager</h1>
-      <Link to="/auth" className="text-sm text-primary">Sign in</Link>
+    <div className="hero-glow flex min-h-screen flex-col items-center justify-center px-6 py-10 text-center">
+      <img src="/icon-192.png" alt="InstaOps" width={72} height={72} className="rounded-2xl" />
+      <h1 className="mt-6 text-3xl font-semibold">InstaOps Manager</h1>
+      <p className="mt-2 max-w-sm text-sm text-muted-foreground">
+        Instagram account inventory and operations for your team.
+      </p>
+      <div className="mt-10 flex w-full max-w-sm flex-col gap-3">
+        <Button asChild className="h-12 w-full rounded-xl text-base font-semibold">
+          <Link to="/auth">Sign in</Link>
+        </Button>
+        <Button asChild variant="secondary" className="h-12 w-full rounded-xl text-base font-semibold">
+          <Link to="/auth/signup">Sign up</Link>
+        </Button>
+      </div>
     </div>
   );
 }
