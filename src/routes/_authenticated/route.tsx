@@ -1,5 +1,6 @@
 import { createFileRoute, Link, Outlet, redirect, useRouterState } from "@tanstack/react-router";
-import { Home, BarChart3, User } from "lucide-react";
+import { Home, BarChart3, User, Bell } from "lucide-react";
+import { usePushNotifications } from "@/hooks/use-push-notifications";
 import { supabase } from "@/integrations/supabase/client";
 import { hasAppAccess } from "@/lib/signup-access";
 import { normalizeAppRole } from "@/lib/roles";
@@ -33,6 +34,7 @@ export const Route = createFileRoute("/_authenticated")({
 function Layout() {
   useLiveSync();
   const me = useMe();
+  usePushNotifications(!!me.data);
   const onboardingOnly = useRouterState({ select: (s) => s.location.pathname.startsWith("/onboarding") });
   if (onboardingOnly) {
     return <Outlet />;
@@ -40,6 +42,7 @@ function Layout() {
   const items = [
     { to: "/home", label: "Home", icon: Home },
     ...(me.data && canViewReports(me.data) ? [{ to: "/reports" as const, label: "Reports", icon: BarChart3 }] : []),
+    { to: "/notifications", label: "Alerts", icon: Bell },
     { to: "/profile", label: "Profile", icon: User },
   ];
   const navCols = items.length;

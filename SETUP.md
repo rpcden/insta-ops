@@ -24,6 +24,8 @@ Optional (server-only, never `VITE_*`): `SUPABASE_SERVICE_ROLE_KEY` — only nee
 
 Do **not** put `SUPABASE_SERVICE_ROLE_KEY`, `DENCORE_CREDENTIALS_KEY`, or `app.dencore_credentials_key` in `.env` committed to the repo. For production hosts (Lovable, Cloudflare), set env vars in the host dashboard only.
 
+For **push notifications** (FCM, device tokens, admin broadcasts), apply `0025_notifications.sql` and follow [NOTIFICATIONS.md](./NOTIFICATIONS.md) — including Firebase `google-services.json` (not in git) and `FIREBASE_SERVICE_ACCOUNT_JSON` on the server only.
+
 ## 3. Apply database migrations (manual)
 
 Migrations are in `drizzle/migrations/`. Apply **in order** on the Supabase SQL editor (or your migration pipeline):

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { useActionLock } from "@/lib/use-action-lock";
+import { unregisterPushOnSignOut } from "@/hooks/use-push-notifications";
 
 export const Route = createFileRoute("/_authenticated/onboarding/pending")({
   head: () => ({
@@ -29,6 +30,7 @@ function PendingPage() {
   });
 
   async function signOut() {
+    await unregisterPushOnSignOut();
     await qc.cancelQueries();
     qc.clear();
     await supabase.auth.signOut();

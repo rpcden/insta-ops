@@ -32,6 +32,8 @@ import {
 import { isSupportedAppRole, primaryAppRole } from "@/lib/roles";
 import { StatusChip } from "@/components/ops/StatusChip";
 import { SignupRequestsPanel } from "@/components/ops/SignupRequestsPanel";
+import { AdminNotificationsPanel } from "@/components/ops/AdminNotificationsPanel";
+import { unregisterPushOnSignOut } from "@/hooks/use-push-notifications";
 import { cn } from "@/lib/utils";
 import { useActionLock } from "@/lib/use-action-lock";
 
@@ -71,6 +73,7 @@ function ProfilePage() {
     });
   }
   async function signOut() {
+    await unregisterPushOnSignOut();
     await qc.cancelQueries();
     qc.clear();
     await supabase.auth.signOut();
@@ -389,6 +392,7 @@ function AdminPanel({ selfId }: { selfId: string }) {
 
   return (
     <>
+      <AdminNotificationsPanel />
       <StatusCatalogPanels showAccount showAds catalog={catalog} />
 
       <section className="card-surface space-y-4 p-4">

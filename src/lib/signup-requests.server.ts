@@ -5,6 +5,7 @@ import {
   signupApprovalEmailText,
   signupRejectionEmailText,
 } from "@/lib/transactional-email.server";
+import { dispatchSignupOutcomeNotification } from "@/lib/notifications.server";
 
 type DecideInput = {
   requestId: string;
@@ -55,6 +56,27 @@ export const decideSignupRequestFn = createServerFn({ method: "POST" })
       );
       emailSent = emailResult.sent;
       emailSkipped = emailResult.skipped ?? !emailResult.sent;
+    }
+
+    let recipientUserId: string | undefined;
+    const { data: reqRow } = await supabase
+      .from("signup_requests")
+      .select("user_id")
+      .eq("id", data.requestId)
+      .maybeSingle();
+    recipientUserId = reqRow?.user_id;
+    if (recipientUserId && (outcome === "approved" || outcome === "rejected")) {
+      try {
+        const notifyPayload: {
+          userId: string;
+          outcome: "approved" | "rejected";
+          rejectionReason?: string | null;
+        } = { userId: recipientUserId, outcome };
+        if (data.decision === "reject") notifyPayload.rejectionReason = data.rejectionReason ?? null;
+        await dispatchSignupOutcomeNotification(notifyPayload);
+      } catch (notifyErr) {
+        console.error("[notifications] signup outcome push failed:", notifyErr);
+      }
     }
 
     return {
