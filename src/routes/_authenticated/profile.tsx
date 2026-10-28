@@ -33,6 +33,7 @@ import { isSupportedAppRole, primaryAppRole } from "@/lib/roles";
 import { StatusChip } from "@/components/ops/StatusChip";
 import { SignupRequestsPanel } from "@/components/ops/SignupRequestsPanel";
 import { cn } from "@/lib/utils";
+import { useActionLock } from "@/lib/use-action-lock";
 
 export const Route = createFileRoute("/_authenticated/profile")({
   head: () => ({ meta: [{ title: "Profile — InstaOps Manager" }] }),
@@ -48,6 +49,7 @@ function ProfilePage() {
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [install, setInstall] = useState<BIP | null>(null);
+  const { busy: savingName, run: runSaveName } = useActionLock();
 
   useEffect(() => { if (me.data?.profile) setName(me.data.profile.full_name); }, [me.data?.profile]);
   useEffect(() => {
@@ -57,11 +59,16 @@ function ProfilePage() {
   }, []);
 
   async function saveName() {
-    const { error } = await supabase.from("profiles").update({ full_name: name.trim().slice(0, 100) }).eq("id", me.data!.id);
-    if (error) return toast.error(error.message);
-    toast.success("Profile updated");
-    qc.invalidateQueries({ queryKey: ["me"] });
-    qc.invalidateQueries({ queryKey: ["people"] });
+    await runSaveName(async () => {
+      const { error } = await supabase.from("profiles").update({ full_name: name.trim().slice(0, 100) }).eq("id", me.data!.id);
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      toast.success("Profile updated");
+      void qc.invalidateQueries({ queryKey: ["me"] });
+      void qc.invalidateQueries({ queryKey: ["people"] });
+    });
   }
   async function signOut() {
     await qc.cancelQueries();
@@ -84,7 +91,7 @@ function ProfilePage() {
           <h2 className="text-sm font-semibold text-muted-foreground">Display name</h2>
           <div className="flex gap-2">
             <Input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} className="h-11 rounded-xl" />
-            <Button className="h-11 rounded-xl" onClick={saveName}>Save</Button>
+            <Button className="h-11 rounded-xl" disabled={savingName} onClick={() => void saveName()}>{savingName ? "Saving…" : "Save"}</Button>
           </div>
         </section>
 

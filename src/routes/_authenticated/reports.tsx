@@ -22,7 +22,7 @@ const barTone: Record<Tone, string> = { good: "bg-good", warn: "bg-warn", bad: "
 function Reports() {
   const me = useMe();
   const people = usePeople();
-  const accounts = useAccounts(true);
+  const accounts = useAccounts(true, { listColumns: false });
   const accStatuses = useAccountStatuses();
   const adsStatuses = useAdsStatuses();
   const logs = useLogs();

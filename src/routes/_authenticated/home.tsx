@@ -23,6 +23,7 @@ import {
 import { mapCreateAccountRpcError } from "@/lib/bulk-account-import";
 import { BulkAddAccounts } from "@/components/ops/BulkAddAccounts";
 import { cn } from "@/lib/utils";
+import { useActionLock } from "@/lib/use-action-lock";
 
 export const Route = createFileRoute("/_authenticated/home")({
   head: () => ({
@@ -43,7 +44,7 @@ function HomePage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [employeeFilter, setEmployeeFilter] = useState(ALL);
   const [showArchived, setShowArchived] = useState(false);
-  const archived = useAccounts(true);
+  const archived = useAccounts(true, { enabled: showArchived });
 
   const all = showArchived ? (archived.data ?? []) : (accounts.data ?? []);
 
@@ -193,7 +194,7 @@ function AddAccount({
   const [showPassword, setShowPassword] = useState(false);
   const [twoFactor, setTwoFactor] = useState("");
   const [employeeId, setEmployeeId] = useState("");
-  const [saving, setSaving] = useState(false);
+  const { busy: saving, run: runSave } = useActionLock();
 
   function resetForm() {
     setUser("");
@@ -205,40 +206,46 @@ function AddAccount({
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const usernameErr = validateNewAccountUsername(user);
-    if (usernameErr) return toast.error(usernameErr);
-    const passwordErr = validateNewAccountPassword(password);
-    if (passwordErr) return toast.error(passwordErr);
+    await runSave(async () => {
+      const usernameErr = validateNewAccountUsername(user);
+      if (usernameErr) {
+        toast.error(usernameErr);
+        return;
+      }
+      const passwordErr = validateNewAccountPassword(password);
+      if (passwordErr) {
+        toast.error(passwordErr);
+        return;
+      }
 
-    setSaving(true);
-    const username = normalizeInstagramUsername(user);
-    const args: {
-      _username: string;
-      _password: string;
-      _two_factor?: string;
-      _employee_id?: string;
-    } = {
-      _username: username,
-      _password: password,
-    };
-    const tfa = twoFactor.trim();
-    if (tfa) args._two_factor = tfa;
-    if (employeeId) args._employee_id = employeeId;
+      const username = normalizeInstagramUsername(user);
+      const args: {
+        _username: string;
+        _password: string;
+        _two_factor?: string;
+        _employee_id?: string;
+      } = {
+        _username: username,
+        _password: password,
+      };
+      const tfa = twoFactor.trim();
+      if (tfa) args._two_factor = tfa;
+      if (employeeId) args._employee_id = employeeId;
 
-    const { error } = await supabase.rpc("create_ig_account_with_credentials", args);
-    setSaving(false);
+      const { error } = await supabase.rpc("create_ig_account_with_credentials", args);
+      if (error) {
+        const msg = mapCreateAccountRpcError(error.message);
+        toast.error(msg.includes("0015") || msg.includes("0013") || msg.includes("SETUP")
+          ? `${msg} See SETUP.md for migration steps.`
+          : msg);
+        return;
+      }
 
-    if (error) {
-      const msg = mapCreateAccountRpcError(error.message);
-      return toast.error(msg.includes("0015") || msg.includes("0013") || msg.includes("SETUP")
-        ? `${msg} See SETUP.md for migration steps.`
-        : msg);
-    }
-
-    toast.success("Account added");
-    qc.invalidateQueries({ queryKey: ["accounts"] });
-    setOpen(false);
-    resetForm();
+      toast.success("Account added");
+      void qc.invalidateQueries({ queryKey: ["accounts"] });
+      setOpen(false);
+      resetForm();
+    });
   }
 
   return (

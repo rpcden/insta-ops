@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
@@ -86,13 +86,14 @@ export function useMe() {
   return useQuery({
     queryKey: ["me"],
     queryFn: async () => {
-      const { data: u } = await supabase.auth.getUser();
-      if (!u.user) throw new Error("Not signed in");
+      const { data: sessionData } = await supabase.auth.getSession();
+      const user = sessionData.session?.user;
+      if (!user) throw new Error("Not signed in");
       const [profileRes, rolesRes, mgrPermsRes, empPermsRes] = await Promise.all([
-        supabase.from("profiles").select("id, full_name, created_at").eq("id", u.user.id).maybeSingle(),
-        supabase.from("user_roles").select("role").eq("user_id", u.user.id),
-        supabase.from("manager_permissions").select("*").eq("user_id", u.user.id).maybeSingle(),
-        supabase.from("employee_permissions").select("*").eq("user_id", u.user.id).maybeSingle(),
+        supabase.from("profiles").select("id, full_name, created_at").eq("id", user.id).maybeSingle(),
+        supabase.from("user_roles").select("role").eq("user_id", user.id),
+        supabase.from("manager_permissions").select("*").eq("user_id", user.id).maybeSingle(),
+        supabase.from("employee_permissions").select("*").eq("user_id", user.id).maybeSingle(),
       ]);
       if (profileRes.error) throw profileRes.error;
       if (rolesRes.error) throw rolesRes.error;
@@ -140,16 +141,16 @@ export function useMe() {
         : isManager
           ? { ...EMPTY_MANAGER_PERMISSIONS }
           : null;
-      const core = buildMe(r, managerPermissions, u.user.id, employeePermissions);
+      const core = buildMe(r, managerPermissions, user.id, employeePermissions);
       return {
         ...core,
-        email: u.user.email ?? "",
+        email: user.email ?? "",
         profile: profileRes.data,
         role: primaryAppRole(r),
         has: (role: Role) => r.includes(role),
       };
     },
-    staleTime: 60_000,
+    staleTime: 120_000,
   });
 }
 
@@ -191,6 +192,7 @@ export function useAccountStatuses() {
       if (error) throw error;
       return data as AccountStatusRow[];
     },
+    staleTime: 120_000,
   });
 }
 
@@ -202,19 +204,43 @@ export function useAdsStatuses() {
       if (error) throw error;
       return data as AdsStatusRow[];
     },
+    staleTime: 120_000,
   });
 }
 
-export function useAccounts(includeArchived = false) {
+export function useAccounts(includeArchived = false, options?: { enabled?: boolean; listColumns?: boolean }) {
+  const listColumns = options?.listColumns ?? true;
   return useQuery({
-    queryKey: ["accounts", includeArchived],
+    queryKey: ["accounts", includeArchived, listColumns ? "list" : "full"],
+    enabled: options?.enabled ?? true,
     queryFn: async () => {
-      let q = supabase.from("ig_accounts").select("*").order("internal_id");
+      let q = listColumns
+        ? supabase
+            .from("ig_accounts")
+            .select(
+              "id,internal_id,username,employee_id,account_status_id,ads_status_id,account_status,ads_status,updated_at,archived_at",
+            )
+        : supabase.from("ig_accounts").select("*");
       if (!includeArchived) q = q.is("archived_at", null);
-      const { data, error } = await q;
+      const { data, error } = await q.order("internal_id");
       if (error) throw error;
-      return data;
+      return data as Account[];
     },
+    staleTime: 30_000,
+  });
+}
+
+export function useAccount(accountId: string | undefined) {
+  return useQuery({
+    queryKey: ["account", accountId],
+    enabled: !!accountId,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("ig_accounts").select("*").eq("id", accountId!).maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("Account not found");
+      return data as Account;
+    },
+    staleTime: 30_000,
   });
 }
 
@@ -230,6 +256,25 @@ export function useLogs() {
       if (error) throw error;
       return data;
     },
+    staleTime: 30_000,
+  });
+}
+
+export function useAccountLogs(accountId: string | undefined, limit = 20, enabled = true) {
+  return useQuery({
+    queryKey: ["logs", "account", accountId, limit],
+    enabled: !!accountId && enabled && limit > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("activity_logs")
+        .select("*")
+        .eq("account_id", accountId!)
+        .order("created_at", { ascending: false })
+        .limit(limit);
+      if (error) throw error;
+      return data as ActivityLog[];
+    },
+    staleTime: 30_000,
   });
 }
 
@@ -249,29 +294,53 @@ export function useCredentialFlags(accountId: string | undefined) {
   });
 }
 
-/** Live updates: refresh cached data when any tracked table changes. */
+const LIVE_SYNC_DEBOUNCE_MS = 500;
+
+/** Live updates: debounced cache refresh when tracked tables change. */
 export function useLiveSync() {
   const qc = useQueryClient();
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+
+  const debouncedInvalidate = useCallback(
+    (queryKey: readonly unknown[]) => {
+      const key = JSON.stringify(queryKey);
+      const existing = timers.current.get(key);
+      if (existing) clearTimeout(existing);
+      timers.current.set(
+        key,
+        setTimeout(() => {
+          void qc.invalidateQueries({ queryKey: [...queryKey] });
+          timers.current.delete(key);
+        }, LIVE_SYNC_DEBOUNCE_MS),
+      );
+    },
+    [qc],
+  );
+
   useEffect(() => {
     const ch = supabase
       .channel("ops-live")
       .on("postgres_changes", { event: "*", schema: "public", table: "ig_accounts" }, () => {
-        qc.invalidateQueries({ queryKey: ["accounts"] });
+        debouncedInvalidate(["accounts"]);
+        debouncedInvalidate(["account"]);
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "activity_logs" }, () => {
-        qc.invalidateQueries({ queryKey: ["logs"] });
+        debouncedInvalidate(["logs"]);
+        debouncedInvalidate(["logs", "account"]);
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "account_statuses" }, () => {
-        qc.invalidateQueries({ queryKey: ["account-statuses"] });
+        debouncedInvalidate(["account-statuses"]);
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "ads_statuses" }, () => {
-        qc.invalidateQueries({ queryKey: ["ads-statuses"] });
+        debouncedInvalidate(["ads-statuses"]);
       })
       .subscribe();
     return () => {
+      for (const t of timers.current.values()) clearTimeout(t);
+      timers.current.clear();
       supabase.removeChannel(ch);
     };
-  }, [qc]);
+  }, [debouncedInvalidate]);
 }
 
 export {

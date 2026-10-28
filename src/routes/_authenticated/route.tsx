@@ -8,13 +8,14 @@ import { canViewReports, useLiveSync, useMe } from "@/lib/ops";
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async ({ location }) => {
-    const { data } = await supabase.auth.getUser();
-    if (!data.user) throw redirect({ to: "/auth" });
+    const { data: sessionData } = await supabase.auth.getSession();
+    const user = sessionData.session?.user;
+    if (!user) throw redirect({ to: "/auth" });
 
     const { data: roleRows, error } = await supabase
       .from("user_roles")
       .select("role")
-      .eq("user_id", data.user.id);
+      .eq("user_id", user.id);
     if (error) throw error;
     const roles = (roleRows ?? []).map((x) => normalizeAppRole(x.role));
     const onboarding = location.pathname.startsWith("/onboarding");

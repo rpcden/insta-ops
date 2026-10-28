@@ -111,10 +111,19 @@ function RootComponent() {
         markPasswordRecoveryPending();
         return;
       }
-      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
-      if (event === "SIGNED_OUT") queryClient.clear();
-      else queryClient.invalidateQueries();
-      router.invalidate();
+      if (event === "SIGNED_OUT") {
+        queryClient.clear();
+        router.invalidate();
+        return;
+      }
+      if (event === "SIGNED_IN") {
+        void queryClient.invalidateQueries();
+        router.invalidate();
+        return;
+      }
+      if (event === "USER_UPDATED") {
+        void queryClient.invalidateQueries({ queryKey: ["me"] });
+      }
     });
     return () => data.subscription.unsubscribe();
   }, [queryClient, router]);

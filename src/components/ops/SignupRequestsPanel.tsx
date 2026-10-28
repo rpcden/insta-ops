@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -45,6 +45,7 @@ export function SignupRequestsPanel({ selfId }: { selfId: string }) {
   } | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const deciding = useRef(false);
 
   const requests = useQuery({
     queryKey: ["signup-requests"],
@@ -57,7 +58,8 @@ export function SignupRequestsPanel({ selfId }: { selfId: string }) {
   });
 
   async function confirmDecision() {
-    if (!pendingDecision) return;
+    if (!pendingDecision || deciding.current) return;
+    deciding.current = true;
     const { id, decision } = pendingDecision;
     setBusyId(id);
     try {
@@ -80,6 +82,7 @@ export function SignupRequestsPanel({ selfId }: { selfId: string }) {
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
+      deciding.current = false;
       setBusyId(null);
     }
   }
@@ -197,7 +200,14 @@ export function SignupRequestsPanel({ selfId }: { selfId: string }) {
           )}
           <AlertDialogFooter>
             <AlertDialogCancel className="rounded-xl">Cancel</AlertDialogCancel>
-            <AlertDialogAction className="rounded-xl" onClick={() => void confirmDecision()} disabled={!!busyId}>
+            <AlertDialogAction
+              className="rounded-xl"
+              onClick={(e) => {
+                e.preventDefault();
+                void confirmDecision();
+              }}
+              disabled={!!busyId}
+            >
               {busyId ? "Submitting…" : "Confirm"}
             </AlertDialogAction>
           </AlertDialogFooter>

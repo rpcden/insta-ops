@@ -23,9 +23,5 @@ export async function redirectAuthenticatedUserIfAllowed(
   return true;
 }
 
-export const AUTH_LAYOUT_SESSION_EVENTS = new Set([
-  "SIGNED_IN",
-  "INITIAL_SESSION",
-  "TOKEN_REFRESHED",
-  "USER_UPDATED",
-]);
+/** Auth layout redirects — exclude TOKEN_REFRESHED/USER_UPDATED to avoid navigation storms. */
+export const AUTH_LAYOUT_SESSION_EVENTS = new Set(["SIGNED_IN", "INITIAL_SESSION"]);

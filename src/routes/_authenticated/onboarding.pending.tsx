@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { useActionLock } from "@/lib/use-action-lock";
 
 export const Route = createFileRoute("/_authenticated/onboarding/pending")({
   head: () => ({
@@ -15,6 +16,7 @@ export const Route = createFileRoute("/_authenticated/onboarding/pending")({
 function PendingPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { busy: resubmitting, run: runResubmit } = useActionLock();
 
   const request = useQuery({
     queryKey: ["my-signup-request"],
@@ -34,10 +36,15 @@ function PendingPage() {
   }
 
   async function resubmit() {
-    const { error } = await supabase.rpc("resubmit_signup_request");
-    if (error) return toast.error(error.message);
-    toast.success("Request submitted again for review.");
-    await qc.invalidateQueries({ queryKey: ["my-signup-request"] });
+    await runResubmit(async () => {
+      const { error } = await supabase.rpc("resubmit_signup_request");
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      toast.success("Request submitted again for review.");
+      await qc.invalidateQueries({ queryKey: ["my-signup-request"] });
+    });
   }
 
   const row = request.data;
@@ -72,8 +79,8 @@ function PendingPage() {
                 ? row.rejection_reason
                 : "Your signup request was declined. You can submit a new request for review."}
             </p>
-            <Button className="mt-2 h-11 rounded-xl" onClick={() => void resubmit()}>
-              Request again
+            <Button className="mt-2 h-11 rounded-xl" disabled={resubmitting} onClick={() => void resubmit()}>
+              {resubmitting ? "Submitting…" : "Request again"}
             </Button>
           </>
         )}

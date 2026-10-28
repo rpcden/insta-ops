@@ -12,11 +12,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Chip } from "@/components/ops/Chip";
 import { StatusChip } from "@/components/ops/StatusChip";
 import {
-  FIELD_LABEL, timeAgo, useAccounts, useAccountStatuses, useAdsStatuses, useCredentialFlags, useLogs, useMe, usePeople,
+  FIELD_LABEL, timeAgo, useAccount, useAccountLogs, useAccountStatuses, useAdsStatuses, useCredentialFlags, useMe, usePeople,
   canEditAccountFields, canRevealCredentials, canChangeAccountStatus, canChangeAdsStatus, canViewActivity, canViewAccount,
   pickAccountUpdatePatch,
-  resolveAccountStatus, resolveAdsStatus, statusTone, type Account,
+  resolveAccountStatus, resolveAdsStatus, type Account,
 } from "@/lib/ops";
+import { useActionLock } from "@/lib/use-action-lock";
 
 export const Route = createFileRoute("/_authenticated/accounts/$id")({
   head: () => ({ meta: [{ title: "Account — InstaOps Manager" }] }),
@@ -30,14 +31,16 @@ function Details() {
   const qc = useQueryClient();
   const me = useMe();
   const people = usePeople();
-  const accounts = useAccounts(true);
+  const accountQuery = useAccount(id);
   const accStatuses = useAccountStatuses();
   const adsStatuses = useAdsStatuses();
   const credFlags = useCredentialFlags(id);
-  const logs = useLogs();
-  const acc = accounts.data?.find((a) => a.id === id);
+  const showActivity = me.data ? canViewActivity(me.data) : false;
+  const accountLogs = useAccountLogs(id, 20, showActivity);
+  const acc = accountQuery.data;
   const [form, setForm] = useState<Account | null>(null);
-  const [saving, setSaving] = useState(false);
+  const { busy: saving, run: runSave } = useActionLock();
+  const { busy: archiving, run: runArchiveAction } = useActionLock();
   const [newPassword, setNewPassword] = useState("");
   const [newTwoFactor, setNewTwoFactor] = useState("");
   const [revealed, setRevealed] = useState<{ password?: string; twoFactor?: string | null } | null>(null);
@@ -47,7 +50,7 @@ function Details() {
     setRevealed(null);
   }, [acc]);
 
-  if (accounts.isLoading || me.isLoading) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>;
+  if (accountQuery.isLoading || me.isLoading) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>;
   if (!acc || !form || !me.data || !canViewAccount(me.data, acc)) {
     return (
       <div className="p-6">
@@ -61,7 +64,6 @@ function Details() {
   const canAccStatus = canChangeAccountStatus(me.data, acc);
   const canAdsStatus = canChangeAdsStatus(me.data, acc);
   const readOnlyBanner = !perms.notes && !canAccStatus && !canAdsStatus && !perms.username && !me.data.isAdmin;
-  const showActivity = canViewActivity(me.data);
   const ast = resolveAccountStatus(acc, accStatuses.data);
   const ads = resolveAdsStatus(acc, adsStatuses.data);
   const set = <K extends keyof Account>(k: K, v: Account[K]) => setForm({ ...form, [k]: v });
@@ -71,45 +73,52 @@ function Details() {
   const dirty = Object.keys(changes).length > 0 || newPassword.length > 0 || newTwoFactor.length > 0;
 
   async function save() {
-    if (form!.username && !/^[a-zA-Z0-9._]{1,30}$/.test(form!.username.replace(/^@/, ""))) {
-      return toast.error("Invalid username");
-    }
-    if ((form!.notes ?? "").length > 10000) return toast.error("Notes max 10,000 characters");
-    setSaving(true);
-    const patch = pickAccountUpdatePatch(me.data!, acc!, changes as Partial<Account>);
-    if (Object.keys(changes).length > 0 && Object.keys(patch).length === 0) {
-      setSaving(false);
-      return toast.error("You do not have permission to change those fields.");
-    }
-    if (Object.keys(patch).length > 0) {
-      const { error } = await supabase.from("ig_accounts").update(patch).eq("id", id);
-      if (error) {
-        setSaving(false);
-        if (/employee_can|Forbidden|permission denied/i.test(error.message)) {
-          return toast.error(
-            "Save blocked by database rules. Apply drizzle/migrations/0010_employee_permissions.sql (or 0011) in Supabase SQL Editor, then retry.",
-          );
+    await runSave(async () => {
+      if (form!.username && !/^[a-zA-Z0-9._]{1,30}$/.test(form!.username.replace(/^@/, ""))) {
+        toast.error("Invalid username");
+        return;
+      }
+      if ((form!.notes ?? "").length > 10000) {
+        toast.error("Notes max 10,000 characters");
+        return;
+      }
+      const patch = pickAccountUpdatePatch(me.data!, acc!, changes as Partial<Account>);
+      if (Object.keys(changes).length > 0 && Object.keys(patch).length === 0) {
+        toast.error("You do not have permission to change those fields.");
+        return;
+      }
+      if (Object.keys(patch).length > 0) {
+        const { error } = await supabase.from("ig_accounts").update(patch).eq("id", id);
+        if (error) {
+          if (/employee_can|Forbidden|permission denied/i.test(error.message)) {
+            toast.error(
+              "Save blocked by database rules. Apply drizzle/migrations/0010_employee_permissions.sql (or 0011) in Supabase SQL Editor, then retry.",
+            );
+          } else {
+            toast.error(error.message);
+          }
+          return;
         }
-        return toast.error(error.message);
       }
-    }
-    if ((newPassword || newTwoFactor) && perms.credentials) {
-      const credArgs: { _account_id: string; _password?: string; _two_factor?: string } = { _account_id: id };
-      if (newPassword) credArgs._password = newPassword;
-      if (newTwoFactor) credArgs._two_factor = newTwoFactor;
-      const { error } = await supabase.rpc("set_account_credentials", credArgs);
-      if (error) {
-        setSaving(false);
-        return toast.error(error.message);
+      if ((newPassword || newTwoFactor) && perms.credentials) {
+        const credArgs: { _account_id: string; _password?: string; _two_factor?: string } = { _account_id: id };
+        if (newPassword) credArgs._password = newPassword;
+        if (newTwoFactor) credArgs._two_factor = newTwoFactor;
+        const { error } = await supabase.rpc("set_account_credentials", credArgs);
+        if (error) {
+          toast.error(error.message);
+          return;
+        }
+        setNewPassword("");
+        setNewTwoFactor("");
+        void qc.invalidateQueries({ queryKey: ["cred-flags", id] });
       }
-      setNewPassword("");
-      setNewTwoFactor("");
-      qc.invalidateQueries({ queryKey: ["cred-flags", id] });
-    }
-    setSaving(false);
-    toast.success("Saved");
-    qc.invalidateQueries({ queryKey: ["accounts"] });
-    qc.invalidateQueries({ queryKey: ["logs"] });
+      toast.success("Saved");
+      void qc.invalidateQueries({ queryKey: ["accounts"] });
+      void qc.invalidateQueries({ queryKey: ["account", id] });
+      void qc.invalidateQueries({ queryKey: ["logs"] });
+      void qc.invalidateQueries({ queryKey: ["logs", "account", id] });
+    });
   }
 
   async function reveal(fields: ("password" | "twoFactor")[]) {
@@ -126,7 +135,8 @@ function Details() {
     }
     const obj = (data ?? {}) as { password?: string; twoFactor?: string | null };
     setRevealed((r) => ({ ...r, ...obj }));
-    qc.invalidateQueries({ queryKey: ["logs"] });
+    void qc.invalidateQueries({ queryKey: ["logs"] });
+    void qc.invalidateQueries({ queryKey: ["logs", "account", id] });
   }
 
   async function copyCredential(label: string, value: string) {
@@ -139,21 +149,33 @@ function Details() {
   }
 
   async function archive() {
-    if (!confirm(`Archive @${acc!.username}?`)) return;
-    const { error } = await supabase.rpc("archive_account", { _account_id: id });
-    if (error) return toast.error(error.message);
-    qc.invalidateQueries({ queryKey: ["accounts"] });
-    toast.success("Archived");
+    await runArchiveAction(async () => {
+      if (!confirm(`Archive @${acc!.username}?`)) return;
+      const { error } = await supabase.rpc("archive_account", { _account_id: id });
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      void qc.invalidateQueries({ queryKey: ["accounts"] });
+      void qc.invalidateQueries({ queryKey: ["account", id] });
+      toast.success("Archived");
+    });
   }
 
   async function restore() {
-    const { error } = await supabase.rpc("restore_account", { _account_id: id });
-    if (error) return toast.error(error.message);
-    qc.invalidateQueries({ queryKey: ["accounts"] });
-    toast.success("Restored");
+    await runArchiveAction(async () => {
+      const { error } = await supabase.rpc("restore_account", { _account_id: id });
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      void qc.invalidateQueries({ queryKey: ["accounts"] });
+      void qc.invalidateQueries({ queryKey: ["account", id] });
+      toast.success("Restored");
+    });
   }
 
-  const accLogs = (logs.data ?? []).filter((l) => l.account_id === id).slice(0, 20);
+  const accLogs = accountLogs.data ?? [];
 
   return (
     <div className="pb-28">
@@ -162,9 +184,9 @@ function Details() {
           <Link to="/home" className="flex h-10 w-10 items-center justify-center rounded-full bg-surface" aria-label="Back"><ArrowLeft className="h-5 w-5" /></Link>
           {me.data.isAdmin && (
             acc.archived_at ? (
-              <Button variant="secondary" size="sm" onClick={restore}><ArchiveRestore className="h-4 w-4" /> Restore</Button>
+              <Button variant="secondary" size="sm" disabled={archiving} onClick={() => void restore()}><ArchiveRestore className="h-4 w-4" /> Restore</Button>
             ) : (
-              <Button variant="ghost" size="sm" onClick={archive}><Archive className="h-4 w-4 text-destructive" /> Archive</Button>
+              <Button variant="ghost" size="sm" disabled={archiving} onClick={() => void archive()}><Archive className="h-4 w-4 text-destructive" /> Archive</Button>
             )
           )}
         </div>
@@ -320,7 +342,7 @@ function Details() {
         <div className="fixed inset-x-0 bottom-20 z-40 px-4">
           <div className="mx-auto flex max-w-2xl gap-2">
             <Button variant="secondary" className="h-12 flex-1 rounded-xl" onClick={() => { setForm(acc); setNewPassword(""); setNewTwoFactor(""); }}>Discard</Button>
-            <Button className="h-12 flex-[2] rounded-xl text-base font-semibold" disabled={saving} onClick={save}>{saving ? "Saving…" : "Save changes"}</Button>
+            <Button className="h-12 flex-[2] rounded-xl text-base font-semibold" disabled={saving} onClick={() => void save()}>{saving ? "Saving…" : "Save changes"}</Button>
           </div>
         </div>
       )}
