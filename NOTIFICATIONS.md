@@ -57,6 +57,16 @@ The service account JSON **`project_id`** must match the Firebase project used b
 
 Web deploy updates token registration JS; **APK rebuild is only needed** for native Firebase/`google-services.json` changes, not for server-side FCM env vars.
 
+### Debug native registration (Android)
+
+After deploying the web app, open the APK, sign in, allow notifications, then capture logcat:
+
+```bash
+adb logcat -s Capacitor/Plugin Capacitor chromium | findstr /i push
+```
+
+Or filter JS console lines tagged **`[push]`** (platform detection, permission, `register()`, RPC start/error/success — never full tokens).
+
 ## 4. Signup request → reviewer push (optional webhook)
 
 1. Deploy edge function: `supabase/functions/signup-request-notify`

@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { resolvePostAuthPath } from "@/lib/app-access";
 import { shouldDeferAuthenticatedRedirect } from "@/lib/auth-flow";
+import { ensureAuthBootstrapped } from "@/lib/auth-bootstrap.client";
 
 export type AuthSessionRedirectNavigate = (options: { to: string; replace: boolean }) => void;
 
@@ -14,8 +15,8 @@ export async function redirectAuthenticatedUserIfAllowed(
   if (shouldDeferAuthenticatedRedirect(pathname)) {
     return false;
   }
-  const { data } = await supabase.auth.getSession();
-  if (!data.session) {
+  const session = await ensureAuthBootstrapped();
+  if (!session) {
     return false;
   }
   const dest = await resolvePostAuthPath();

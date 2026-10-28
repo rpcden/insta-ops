@@ -1,5 +1,7 @@
 import { createFileRoute, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { AuthBootstrappingScreen } from "@/components/auth/AuthBootstrappingScreen";
+import { useAuthBootstrap } from "@/hooks/use-auth-bootstrap";
 import { supabase } from "@/integrations/supabase/client";
 import { resolvePostAuthPath } from "@/lib/app-access";
 import {
@@ -16,8 +18,10 @@ export const Route = createFileRoute("/auth")({
 function AuthLayout() {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const auth = useAuthBootstrap();
 
   useEffect(() => {
+    if (!auth.ready) return;
     void redirectAuthenticatedUserIfAllowed(pathname, (opts) => navigate(opts));
 
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
@@ -39,7 +43,15 @@ function AuthLayout() {
       }
     });
     return () => data.subscription.unsubscribe();
-  }, [navigate, pathname]);
+  }, [navigate, pathname, auth.ready]);
+
+  if (!auth.ready) {
+    return <AuthBootstrappingScreen />;
+  }
+
+  if (auth.session && !shouldDeferAuthenticatedRedirect(pathname)) {
+    return <AuthBootstrappingScreen />;
+  }
 
   return <Outlet />;
 }

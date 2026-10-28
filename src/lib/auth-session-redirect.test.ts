@@ -2,14 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearPasswordRecoveryPending, markPasswordRecoveryPending } from "@/lib/auth-flow";
 
 const mocks = vi.hoisted(() => ({
-  getSession: vi.fn(),
+  ensureAuthBootstrapped: vi.fn(),
   resolvePostAuthPath: vi.fn(),
 }));
 
-vi.mock("@/integrations/supabase/client", () => ({
-  supabase: {
-    auth: { getSession: mocks.getSession },
-  },
+vi.mock("@/lib/auth-bootstrap.client", () => ({
+  ensureAuthBootstrapped: mocks.ensureAuthBootstrapped,
 }));
 
 vi.mock("@/lib/app-access", () => ({
@@ -21,7 +19,7 @@ import { redirectAuthenticatedUserIfAllowed } from "@/lib/auth-session-redirect"
 describe("redirectAuthenticatedUserIfAllowed", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.getSession.mockResolvedValue({ data: { session: { user: { id: "u1" } } } });
+    mocks.ensureAuthBootstrapped.mockResolvedValue({ user: { id: "u1" } });
     mocks.resolvePostAuthPath.mockResolvedValue("/home");
   });
 

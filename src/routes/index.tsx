@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { resolvePostAuthPath } from "@/lib/app-access";
 import { shouldDeferAuthenticatedRedirect } from "@/lib/auth-flow";
+import { ensureAuthBootstrapped } from "@/lib/auth-bootstrap.client";
+import { AuthBootstrappingScreen } from "@/components/auth/AuthBootstrappingScreen";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/")({
@@ -24,8 +26,8 @@ function Index() {
   useEffect(() => {
     void (async () => {
       try {
-        const { data } = await supabase.auth.getSession();
-        if (data.session && !shouldDeferAuthenticatedRedirect(window.location.pathname)) {
+        const session = await ensureAuthBootstrapped();
+        if (session && !shouldDeferAuthenticatedRedirect(window.location.pathname)) {
           navigate({ to: await resolvePostAuthPath(), replace: true });
           return;
         }
@@ -36,12 +38,7 @@ function Index() {
   }, [navigate]);
 
   if (checking) {
-    return (
-      <div className="hero-glow flex min-h-screen flex-col items-center justify-center px-6 text-center">
-        <img src="/icon-192.png" alt="" width={72} height={72} className="rounded-2xl" />
-        <p className="mt-4 text-sm text-muted-foreground">Loading…</p>
-      </div>
-    );
+    return <AuthBootstrappingScreen />;
   }
 
   return (

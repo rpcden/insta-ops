@@ -1,6 +1,8 @@
 import { createFileRoute, Link, Outlet, redirect, useRouterState } from "@tanstack/react-router";
 import { Home, BarChart3, User, Bell } from "lucide-react";
+import { useAuthBootstrap } from "@/hooks/use-auth-bootstrap";
 import { usePushNotifications } from "@/hooks/use-push-notifications";
+import { ensureAuthBootstrapped } from "@/lib/auth-bootstrap.client";
 import { supabase } from "@/integrations/supabase/client";
 import { hasAppAccess } from "@/lib/signup-access";
 import { normalizeAppRole } from "@/lib/roles";
@@ -9,8 +11,8 @@ import { canViewReports, useLiveSync, useMe } from "@/lib/ops";
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async ({ location }) => {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const user = sessionData.session?.user;
+    const session = await ensureAuthBootstrapped();
+    const user = session?.user;
     if (!user) throw redirect({ to: "/auth" });
 
     const { data: roleRows, error } = await supabase
@@ -34,8 +36,8 @@ export const Route = createFileRoute("/_authenticated")({
 function Layout() {
   useLiveSync();
   const me = useMe();
-  // Register FCM as soon as the authenticated shell mounts (do not wait for full `useMe` profile load).
-  usePushNotifications(true);
+  const auth = useAuthBootstrap();
+  usePushNotifications(auth.ready && !!auth.session?.user);
   const onboardingOnly = useRouterState({ select: (s) => s.location.pathname.startsWith("/onboarding") });
   if (onboardingOnly) {
     return <Outlet />;
