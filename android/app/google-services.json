@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "486803332774",
+    "project_id": "dencore-4879c",
+    "storage_bucket": "dencore-4879c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:486803332774:android:f8a1c5b4c128616c829e67",
+        "android_client_info": {
+          "package_name": "com.dencore.instaops"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBqcNBfsF2hqdc9_7qCuzPyia0wWSDnQFs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

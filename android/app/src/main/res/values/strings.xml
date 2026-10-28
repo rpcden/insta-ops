@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">InstaOps</string>
     <string name="title_activity_main">InstaOps</string>
-    <string name="package_name">com.instaops.app</string>
-    <string name="custom_url_scheme">com.instaops.app</string>
+    <string name="package_name">com.dencore.instaops</string>
+    <string name="custom_url_scheme">com.dencore.instaops</string>
 </resources>
