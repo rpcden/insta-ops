@@ -13,6 +13,7 @@ describe("push registration timing vs auth", () => {
   );
 
   it("waits for auth bootstrap in protected route guard", () => {
+    expect(authRoute).toContain('from "@/lib/auth-bootstrap"');
     expect(authRoute).toContain("ensureAuthBootstrapped");
     expect(authRoute).not.toMatch(/beforeLoad:[\s\S]*getSession\(\)/);
   });

@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   resolvePostAuthPath: vi.fn(),
 }));
 
-vi.mock("@/lib/auth-bootstrap.client", () => ({
+vi.mock("@/lib/auth-bootstrap", () => ({
   ensureAuthBootstrapped: mocks.ensureAuthBootstrapped,
 }));
 

@@ -19,7 +19,7 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
-import { ensureAuthBootstrapped, resetAuthBootstrapForTests } from "@/lib/auth-bootstrap.client";
+import { ensureAuthBootstrapped, resetAuthBootstrapForTests } from "@/lib/auth-bootstrap";
 
 describe("ensureAuthBootstrapped", () => {
   beforeEach(() => {

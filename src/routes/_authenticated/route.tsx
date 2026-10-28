@@ -2,7 +2,7 @@ import { createFileRoute, Link, Outlet, redirect, useRouterState } from "@tansta
 import { Home, BarChart3, User, Bell } from "lucide-react";
 import { useAuthBootstrap } from "@/hooks/use-auth-bootstrap";
 import { usePushNotifications } from "@/hooks/use-push-notifications";
-import { ensureAuthBootstrapped } from "@/lib/auth-bootstrap.client";
+import { ensureAuthBootstrapped } from "@/lib/auth-bootstrap";
 import { supabase } from "@/integrations/supabase/client";
 import { hasAppAccess } from "@/lib/signup-access";
 import { normalizeAppRole } from "@/lib/roles";

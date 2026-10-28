@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { resolvePostAuthPath } from "@/lib/app-access";
 import { shouldDeferAuthenticatedRedirect } from "@/lib/auth-flow";
-import { ensureAuthBootstrapped } from "@/lib/auth-bootstrap.client";
+import { ensureAuthBootstrapped } from "@/lib/auth-bootstrap";
 import { AuthBootstrappingScreen } from "@/components/auth/AuthBootstrappingScreen";
 import { Button } from "@/components/ui/button";
 

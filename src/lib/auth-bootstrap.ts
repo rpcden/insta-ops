@@ -1,9 +1,13 @@
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import { pushUserIdPrefix } from "@/lib/push-android.client";
 
 let bootstrapDone = false;
 let bootstrapPromise: Promise<Session | null> | null = null;
+
+function authUserPrefix(userId: string | undefined): string | null {
+  if (!userId) return null;
+  return userId.slice(0, 8);
+}
 
 function authLog(stage: string, detail?: Record<string, string | boolean | null>) {
   if (detail) console.info(`[auth] ${stage}`, detail);
@@ -29,7 +33,7 @@ export function ensureAuthBootstrapped(): Promise<Session | null> {
         subscription.unsubscribe();
         authLog("bootstrap ready", {
           hasSession: !!session,
-          userPrefix: pushUserIdPrefix(session?.user?.id),
+          userPrefix: authUserPrefix(session?.user?.id),
         });
         resolve(session);
       });
@@ -61,7 +65,7 @@ export function subscribeAuthBootstrap(
       bootstrapDone = true;
       authLog("bootstrap ready (listener)", {
         hasSession: !!session,
-        userPrefix: pushUserIdPrefix(session?.user?.id),
+        userPrefix: authUserPrefix(session?.user?.id),
       });
     }
     if (
@@ -73,7 +77,7 @@ export function subscribeAuthBootstrap(
       authLog("session update", {
         event,
         hasSession: !!session,
-        userPrefix: pushUserIdPrefix(session?.user?.id),
+        userPrefix: authUserPrefix(session?.user?.id),
       });
       onChange({ ready: true, session });
     }

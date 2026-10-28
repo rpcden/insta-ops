@@ -4,9 +4,9 @@ import {
   canPersistPushToken,
   normalizePushPermission,
   safeTokenMeta,
-} from "@/lib/push-android.client";
+} from "@/lib/push-android";
 
-describe("push-android.client", () => {
+describe("push-android", () => {
   it("uses stable Android device key matching SQL default override", () => {
     expect(ANDROID_PUSH_DEVICE_KEY).toBe("instaops-android-primary");
   });

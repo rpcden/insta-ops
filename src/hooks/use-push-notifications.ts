@@ -5,7 +5,7 @@ import type { PluginListenerHandle } from "@capacitor/core";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { DatabaseWithNotifications } from "@/lib/notifications-db";
-import { ensureAuthBootstrapped } from "@/lib/auth-bootstrap.client";
+import { ensureAuthBootstrapped } from "@/lib/auth-bootstrap";
 import {
   ANDROID_PUSH_DEVICE_KEY,
   canPersistPushToken,
@@ -14,7 +14,7 @@ import {
   normalizePushPermission,
   pushUserIdPrefix,
   safeTokenMeta,
-} from "@/lib/push-android.client";
+} from "@/lib/push-android";
 import { Capacitor } from "@capacitor/core";
 
 const lastRegisteredToken = { current: null as string | null };
