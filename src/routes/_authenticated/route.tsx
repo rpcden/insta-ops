@@ -34,7 +34,8 @@ export const Route = createFileRoute("/_authenticated")({
 function Layout() {
   useLiveSync();
   const me = useMe();
-  usePushNotifications(!!me.data);
+  // Register FCM as soon as the authenticated shell mounts (do not wait for full `useMe` profile load).
+  usePushNotifications(true);
   const onboardingOnly = useRouterState({ select: (s) => s.location.pathname.startsWith("/onboarding") });
   if (onboardingOnly) {
     return <Outlet />;

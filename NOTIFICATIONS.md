@@ -4,19 +4,24 @@ Push (Android FCM), in-app inbox, and admin broadcasts. **Requires manual Fireba
 
 ## 1. Database migration
 
-Apply in Supabase SQL Editor (after existing migrations):
+Apply in Supabase SQL Editor (after existing migrations — see [SETUP.md](./SETUP.md) §3 for the full ordered list):
 
-- `drizzle/migrations/0025_notifications.sql`
+1. **`drizzle/migrations/0025_notifications.sql`** (full notifications schema + all RPCs)
+2. If the app still reports **“Could not find the function … in the schema cache”** for `create_admin_notification_broadcast`, `list_my_notifications`, or `list_notification_broadcasts_admin`, run **`drizzle/migrations/0026_notification_inbox_list_rpcs.sql`** (re-applies those RPCs plus recipient helpers and sends `NOTIFY pgrst, 'reload schema'`).
 
 This adds device tokens, inbox, broadcast history, push attempt logs, RLS, and RPCs.
+
+**Not live until applied:** the Android/web app loads your deployed host; RPC errors mean the **Supabase project** backing `instaops.divdev.in` does not yet expose these functions (migration not applied or PostgREST cache stale).
 
 ## 2. Firebase (you must do this)
 
 1. Create or open a [Firebase project](https://console.firebase.google.com/) linked to the same org as InstaOps.
-2. Add an **Android app** with package name **`com.instaops.app`** (must match `capacitor.config.ts` / `android/app/build.gradle`).
+2. Add an **Android app** with package name **`com.dencore.instaops`** (must match `capacitor.config.ts` / `android/app/build.gradle`).
 3. Download **`google-services.json`** and place it at:
 
    `android/app/google-services.json`
+
+   (The Capacitor Android module is `android/app/`. A copy under `mobile/app/` is **not** read by Gradle.)
 
    **Do not commit** this file if your policy forbids it; add to `.gitignore` and inject in CI for release builds.
 
@@ -39,6 +44,18 @@ This adds device tokens, inbox, broadcast history, push attempt logs, RLS, and R
 | `INSTAOPS_NOTIFICATION_WEBHOOK_URL` | (Edge Function only) URL to `signupRequestNotifyWebhookFn` on your deployed InstaOps host |
 
 Deploy the updated InstaOps server after setting `FIREBASE_SERVICE_ACCOUNT_JSON`.
+
+The service account JSON **`project_id`** must match the Firebase project used by the Android app (`google-services.json` → `project_id`, e.g. `dencore-4879c`). A mismatch yields FCM errors even when device tokens are registered.
+
+### Why admin UI shows `FCM accepted 0/0`
+
+| Count | Meaning |
+|-------|--------|
+| **0/0** | No active rows in `push_device_tokens` for recipients. Each recipient must **open the InstaOps Android app** (not mobile browser), **sign in**, and **allow notifications** so FCM can register. |
+| **0/N with N>0** | Tokens exist but **every send failed** or was skipped — check `last_error` on the broadcast and server logs. |
+| **Skipped** toast | `FIREBASE_SERVICE_ACCOUNT_JSON` is missing on the **production server** (Lovable/Cloudflare runtime env). |
+
+Web deploy updates token registration JS; **APK rebuild is only needed** for native Firebase/`google-services.json` changes, not for server-side FCM env vars.
 
 ## 4. Signup request → reviewer push (optional webhook)
 
@@ -99,7 +116,7 @@ No notification is sent if the underlying action fails. Message text never inclu
 
 ## 9. Testing checklist
 
-- [ ] Migration `0025` applied; RPCs callable as authenticated user
+- [ ] Migrations `0025` (and `0026` if needed) applied; RPCs callable as authenticated user
 - [ ] `FIREBASE_SERVICE_ACCOUNT_JSON` set on server; no FCM config in client bundle
 - [ ] `google-services.json` in `android/app/`; APK rebuilt and installed
 - [ ] Android: permission prompt → allow → token registers (check `push_device_tokens`)

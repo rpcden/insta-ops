@@ -86,9 +86,13 @@ export function AdminNotificationsPanel() {
         };
         if (audience === "individual") payload.userIds = selectedUsers;
         const result = await sendAdminNotificationFn({ data: payload });
-        toast.success(
-          `Sent to ${result.recipientCount} users · inbox ${result.inboxCreated} · FCM accepted ${result.pushAccepted}/${result.pushAttempted}`,
-        );
+        const pushLine =
+          result.pushAttempted > 0
+            ? `FCM accepted ${result.pushAccepted}/${result.pushAttempted}`
+            : result.activeDeviceTokens > 0 && !result.fcmConfigured
+              ? "FCM skipped (server Firebase not configured)"
+              : "FCM 0/0 (no registered Android devices — recipient must open the native app, allow notifications, and stay signed in)";
+        toast.success(`Sent to ${result.recipientCount} users · inbox ${result.inboxCreated} · ${pushLine}`);
         setTitle("");
         setBody("");
         setSelectedUsers([]);

@@ -10,7 +10,7 @@ const productionHost = "instaops.divdev.in";
 const serverUrl = (process.env.CAPACITOR_SERVER_URL ?? `https://${productionHost}`).replace(/\/+$/, "");
 
 const config: CapacitorConfig = {
-  appId: "com.instaops.app",
+  appId: "com.dencore.instaops",
   appName: "InstaOps",
   webDir: "capacitor-web",
   server: {

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DatabaseWithNotifications } from "@/lib/notifications-db";
-import { sendFcmToDevice } from "@/lib/fcm.server";
+import { isFcmConfigured, sendFcmToDevice } from "@/lib/fcm.server";
 
 export type NotificationKind = "admin_broadcast" | "signup_request" | "signup_approved" | "signup_rejected";
 
@@ -21,7 +21,13 @@ export type DeliverSummary = {
   pushAttempted: number;
   pushAccepted: number;
   pushErrors: number;
+  pushSkippedNotConfigured: number;
   invalidTokens: number;
+  /** Active (non-invalidated) device tokens among recipients before send. */
+  activeDeviceTokens: number;
+  /** Recipients with at least one active token. */
+  recipientsWithDeviceTokens: number;
+  fcmConfigured: boolean;
   lastError?: string;
 };
 
@@ -30,16 +36,45 @@ export async function deliverNotifications(
   supabaseAdmin: AdminSupabase,
   input: DeliverInput,
 ): Promise<DeliverSummary> {
+  const fcmConfigured = isFcmConfigured();
   const summary: DeliverSummary = {
     inboxCreated: 0,
     pushAttempted: 0,
     pushAccepted: 0,
     pushErrors: 0,
+    pushSkippedNotConfigured: 0,
     invalidTokens: 0,
+    activeDeviceTokens: 0,
+    recipientsWithDeviceTokens: 0,
+    fcmConfigured,
   };
 
   const uniqueRecipients = [...new Set(input.recipientUserIds.filter(Boolean))];
   if (uniqueRecipients.length === 0) return summary;
+
+  const { data: recipientTokens, error: recipientTokenErr } = await supabaseAdmin
+    .from("push_device_tokens")
+    .select("id, user_id")
+    .in("user_id", uniqueRecipients)
+    .is("invalidated_at", null);
+
+  if (recipientTokenErr) {
+    summary.lastError = recipientTokenErr.message;
+  } else if (recipientTokens?.length) {
+    summary.activeDeviceTokens = recipientTokens.length;
+    summary.recipientsWithDeviceTokens = new Set(recipientTokens.map((t) => t.user_id)).size;
+  }
+
+  if (!fcmConfigured && summary.activeDeviceTokens > 0) {
+    summary.lastError = "FIREBASE_SERVICE_ACCOUNT_JSON not configured on server";
+    console.warn(
+      `[notifications] FCM skipped: ${summary.activeDeviceTokens} device token(s) but Firebase sender not configured`,
+    );
+  } else if (summary.activeDeviceTokens === 0) {
+    console.info(
+      `[notifications] FCM: 0 active device tokens for ${uniqueRecipients.length} recipient(s) — inbox only`,
+    );
+  }
 
   const notificationIds: { userId: string; notificationId: string }[] = [];
 
@@ -126,7 +161,10 @@ export async function deliverNotifications(
               : "error";
 
       if (result.status === "accepted") summary.pushAccepted++;
-      else summary.pushErrors++;
+      else if (result.status === "skipped") {
+        summary.pushSkippedNotConfigured++;
+        if (result.errorMessage) summary.lastError = result.errorMessage;
+      } else summary.pushErrors++;
       if (result.invalidToken) {
         summary.invalidTokens++;
         await supabaseAdmin

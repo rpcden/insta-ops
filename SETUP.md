@@ -48,9 +48,30 @@ Migrations are in `drizzle/migrations/`. Apply **in order** on the Supabase SQL 
 16. **`0015_create_account_with_credentials.sql`** — atomic create account + encrypted credentials from Home “Add account”
 17. **`0016_bulk_usernames_taken_check.sql`** — `ig_accounts_usernames_taken` for bulk import duplicate detection
 18. **`0017_manager_bulk_create_accounts.sql`** — `can_bulk_create_accounts` manager flag + bulk create RPC auth
-19. **`0024_signup_requests_onboarding.sql`** — self-service signup requests, `can_manage_signup_requests`, approval RPCs, and updated `handle_new_user` for pending-approval signups
+19. **`0023_restore_pre_team_manager_behavior.sql`** — manager/employee RLS restore (if not already applied)
+20. **`0024_signup_requests_onboarding.sql`** — self-service signup requests, `can_manage_signup_requests`, approval RPCs, and updated `handle_new_user` for pending-approval signups
+21. **`0025_notifications.sql`** — push device tokens, in-app inbox, admin broadcasts, FCM logging, and RPCs including `list_my_notifications` / `list_notification_broadcasts_admin` (**required** for Alerts and Admin → Notifications)
+22. **`0026_notification_inbox_list_rpcs.sql`** — optional repair if PostgREST reports missing `create_admin_notification_broadcast`, `list_notification_broadcasts_admin`, or `list_my_notifications` (re-creates those RPCs + helpers + `NOTIFY pgrst, 'reload schema'`). If tables/types are missing, run **`0025`** first.
 
 **One shot:** paste each file’s contents → Run. Do not truncate or reset the database.
+
+**Verify notification RPCs** (SQL Editor, after `0025` or `0026`):
+
+```sql
+SELECT p.proname, pg_get_function_identity_arguments(p.oid) AS args
+FROM pg_proc p
+JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname = 'public'
+  AND p.proname IN (
+    'create_admin_notification_broadcast',
+    'list_my_notifications',
+    'list_notification_broadcasts_admin'
+  )
+ORDER BY 1;
+-- create_admin_notification_broadcast(_title text, _body text, _audience notification_audience, _user_ids uuid[])
+-- list_my_notifications(_limit integer)
+-- list_notification_broadcasts_admin(_limit integer)
+```
 
 **Credential save errors on new accounts:** ensure **`0013_pgcrypto_qualified_credentials.sql`** is applied (Supabase `pgcrypto` in `extensions` schema) before **`0015`**. Bulk add also requires **`0015`** and **`0016`**.
 

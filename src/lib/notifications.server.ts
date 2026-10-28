@@ -103,6 +103,12 @@ export const sendAdminNotificationFn = createServerFn({ method: "POST" })
       broadcastId,
       recipientCount: recipientIds.length,
       ...summary,
+      pushDiagnostics: {
+        fcmConfigured: summary.fcmConfigured,
+        activeDeviceTokens: summary.activeDeviceTokens,
+        recipientsWithDeviceTokens: summary.recipientsWithDeviceTokens,
+        pushSkippedNotConfigured: summary.pushSkippedNotConfigured,
+      },
     };
   });
 
